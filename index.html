@@ -1,1 +1,870 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Block Runner</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden; background: #8fd3ff;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    user-select: none; -webkit-user-select: none; touch-action: none;
+  }
+  canvas { display: block; }
 
+  /* ---------- HUD ---------- */
+  #hud {
+    position: fixed; top: 12px; left: 12px; right: 12px; z-index: 4;
+    display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    pointer-events: none;
+  }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .pill {
+    background: rgba(0,0,0,.45); color: #fff; padding: 8px 14px;
+    border-radius: 999px; font-weight: 700; font-size: 15px; white-space: nowrap;
+  }
+  #dashPill { transition: opacity .15s; }
+  #hint {
+    position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
+    z-index: 4; pointer-events: none; display: none;
+  }
+  #toast {
+    position: fixed; top: 30%; left: 50%; transform: translate(-50%,-50%);
+    color: #fff; font-size: 34px; font-weight: 900; z-index: 6;
+    text-shadow: 0 3px 0 #000, 0 0 12px rgba(0,0,0,.5);
+    opacity: 0; transition: opacity .3s; pointer-events: none; text-align: center;
+  }
+
+  /* ---------- Menüs ---------- */
+  .overlay {
+    position: fixed; inset: 0; z-index: 10; display: flex;
+    align-items: center; justify-content: center; padding: 16px;
+    background: rgba(10,25,50,.55);
+  }
+  .hidden { display: none !important; }
+  .card {
+    background: #fff; border-radius: 20px; padding: 26px 24px; width: 100%;
+    max-width: 460px; text-align: center; box-shadow: 0 12px 0 #1d4f91, 0 20px 40px rgba(0,0,0,.3);
+    max-height: 100%; overflow-y: auto;
+  }
+  .card h1 { font-size: 34px; color: #2f80ed; margin-bottom: 6px; letter-spacing: .5px; }
+  .card h2 { font-size: 26px; color: #27ae60; margin-bottom: 10px; }
+  .card p { color: #333; margin: 6px 0; }
+  .controls {
+    text-align: left; background: #f2f6fc; border-radius: 12px; padding: 12px 16px;
+    margin: 14px 0; font-size: 14px; line-height: 1.75; color: #222;
+  }
+  kbd {
+    background: #fff; border: 1px solid #b8c4d6; border-bottom-width: 3px;
+    border-radius: 6px; padding: 1px 7px; font-family: inherit; font-weight: 700; font-size: 13px;
+  }
+  .btn {
+    display: inline-block; border: 0; cursor: pointer; font: inherit; font-weight: 800;
+    font-size: 18px; color: #fff; background: #27ae60; padding: 12px 30px;
+    border-radius: 14px; box-shadow: 0 5px 0 #1b7a43; margin: 6px 4px;
+  }
+  .btn:active { transform: translateY(3px); box-shadow: 0 2px 0 #1b7a43; }
+  .btn.small { font-size: 14px; padding: 8px 14px; background: #2f80ed; box-shadow: 0 4px 0 #1d4f91; }
+  .stats { font-size: 18px; margin: 12px 0; line-height: 1.7; }
+  .newbest { color: #e67e22; font-weight: 900; }
+
+  /* ---------- Touch-Steuerung ---------- */
+  #touch { position: fixed; inset: 0; pointer-events: none; z-index: 5; display: none; }
+  #joy {
+    position: absolute; left: 24px; bottom: 24px; width: 140px; height: 140px; border-radius: 50%;
+    background: rgba(255,255,255,.18); border: 2px solid rgba(255,255,255,.45); pointer-events: auto;
+  }
+  #knob {
+    position: absolute; left: 50%; top: 50%; width: 60px; height: 60px; margin: -30px 0 0 -30px;
+    border-radius: 50%; background: rgba(255,255,255,.75);
+  }
+  #btns {
+    position: absolute; right: 20px; bottom: 20px; display: grid;
+    grid-template-columns: repeat(2, 74px); gap: 12px; pointer-events: auto;
+  }
+  .tb {
+    width: 74px; height: 74px; border-radius: 50%; background: rgba(255,255,255,.25);
+    border: 2px solid rgba(255,255,255,.55); color: #fff; font-weight: 800; font-size: 13px;
+    display: flex; align-items: center; justify-content: center; text-shadow: 0 1px 2px #000;
+  }
+  .tb.on { background: rgba(255,210,63,.65); }
+</style>
+<script type="importmap">
+  { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+</head>
+<body>
+
+<!-- HUD -->
+<div id="hud">
+  <div class="row">
+    <div class="pill" id="lvlPill">Level 1</div>
+    <div class="pill" id="coinPill">🪙 0 / 0</div>
+  </div>
+  <div class="row">
+    <div class="pill" id="dashPill">⚡ Dash</div>
+    <div class="pill" id="timePill">⏱ 0.00 s</div>
+    <div class="pill" id="bestPill">🏆 –</div>
+  </div>
+</div>
+<div class="pill" id="hint">Klicke ins Spiel, um die Kamera mit der Maus zu drehen</div>
+<div id="toast"></div>
+
+<!-- Startmenü -->
+<div class="overlay" id="menu">
+  <div class="card">
+    <h1>BLOCK RUNNER</h1>
+    <p>Lauf, spring und kletter bis zur Flagge!</p>
+    <div class="controls" id="controlsDesktop">
+      <kbd>W A S D</kbd> / Pfeile – Laufen<br>
+      <kbd>Leertaste</kbd> – Springen<br>
+      <kbd>Shift</kbd> – Sprinten<br>
+      <kbd>Q</kbd> oder <kbd>E</kbd> – Dash (auch in der Luft)<br>
+      <kbd>C</kbd> – Ducken (unter Hindernissen durch)<br>
+      <kbd>W</kbd> an Leiter-Wand – Klettern<br>
+      <kbd>Maus</kbd> – Kamera drehen (ins Spiel klicken)
+    </div>
+    <div class="controls hidden" id="controlsTouch">
+      Linker Kreis – Laufen (ganz nach außen = schneller)<br>
+      Wischen auf dem Bildschirm – Kamera drehen<br>
+      Rechte Tasten – Springen, Dash, Ducken, Sprint an/aus<br>
+      An Leiter-Wand nach vorne drücken – Klettern
+    </div>
+    <button class="btn" id="playBtn">▶ Spielen</button>
+    <div id="levelBtns" style="margin-top:8px"></div>
+  </div>
+</div>
+
+<!-- Level geschafft -->
+<div class="overlay hidden" id="doneMenu">
+  <div class="card">
+    <h2 id="doneTitle">Level geschafft!</h2>
+    <div class="stats" id="doneStats"></div>
+    <button class="btn" id="nextBtn">Weiter ▶</button><br>
+    <button class="btn small" id="retryBtn">↻ Nochmal</button>
+    <button class="btn small" id="menuBtn">☰ Menü</button>
+  </div>
+</div>
+
+<!-- Touch-Steuerung -->
+<div id="touch">
+  <div id="joy"><div id="knob"></div></div>
+  <div id="btns">
+    <div class="tb" data-act="sprint">SPRINT</div>
+    <div class="tb" data-act="dash">DASH</div>
+    <div class="tb" data-act="duck">DUCKEN</div>
+    <div class="tb" data-act="jump">SPRUNG</div>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+
+/* =====================================================================
+   EINSTELLUNGEN – hier kannst du später Skins und Spielwerte ändern
+   ===================================================================== */
+const SKIN = {
+  head:  0xffd23f,
+  torso: 0x2f80ed,
+  arms:  0xffd23f,
+  legs:  0x34495e,
+  eyes:  0x111111,
+};
+
+const PHYS = {
+  gravity: 28,       // wie stark man nach unten fällt
+  jump: 10,          // Sprungkraft
+  walk: 6,           // normale Geschwindigkeit
+  sprint: 10.5,      // Sprint-Geschwindigkeit
+  duck: 3,           // Geschwindigkeit beim Ducken
+  climb: 5,          // Klettergeschwindigkeit
+  dash: 20,          // Dash-Geschwindigkeit
+  dashTime: 0.17,    // wie lange ein Dash dauert (Sekunden)
+  dashCooldown: 0.9, // Wartezeit zwischen zwei Dashes
+  radius: 0.4,       // halbe Breite der Figur
+  height: 1.8,       // Größe der Figur
+  duckHeight: 1.0,   // Größe beim Ducken
+};
+
+/* =====================================================================
+   LEVEL
+   Box: [x, y, z, breite, höhe, tiefe, typ]   (x/y/z = Mittelpunkt)
+   Typen: g = Gras, p = Plattform, s = Stein, o = Decke (zum Drunterducken),
+          c = Kletterwand, l = Lava (tödlich)
+   Nach vorne laufen = in Richtung minus z
+   ===================================================================== */
+const LEVELS = [
+  {
+    name: 'Grüne Wiese',
+    spawn: [0, 0, 2],
+    goal: [0, 9, -67],
+    boxes: [
+      [0, -0.5, -5, 10, 1, 20, 'g'],
+      [0, 0.5, -18, 4, 1, 4, 'p'],
+      [3, 1.5, -23, 4, 1, 4, 'p'],
+      [0, 1.5, -35, 12, 1, 16, 'g'],
+      [0, 4.3, -33, 12, 2, 4, 'o'],      // Ducken!
+      [0, 5, -43.5, 6, 8, 1, 'c'],       // Klettern!
+      [0, 8.5, -49.5, 8, 1, 11, 's'],
+      [0, 8.5, -66, 6, 1, 6, 'p'],       // großer Sprung: Sprint + Dash
+    ],
+    coins: [
+      [0, 1, -6], [0, 1, -10], [0, 2, -18], [3, 3, -23], [-4, 3, -30], [4, 3, -30],
+      [0, 2.5, -33], [0, 6, -42.6], [0, 10, -50], [0, 10.5, -59], [0, 10, -66],
+    ],
+  },
+  {
+    name: 'Klippen',
+    spawn: [0, 0, 2],
+    goal: [4, 13, -59],
+    boxes: [
+      [0, -0.5, -4, 8, 1, 12, 'g'],
+      [0, 3, -10.5, 8, 6, 1, 'c'],
+      [0, 5.5, -16, 8, 1, 10, 's'],
+      [0, 6.05, -16, 8, 0.1, 2, 'l'],    // Lava-Streifen drüberspringen
+      [0, 5.5, -27, 1.2, 1, 12, 'p'],    // schmaler Balken
+      [0, 5.5, -37, 8, 1, 8, 's'],
+      [0, 8.8, -37, 8, 3, 3, 'o'],
+      [4, 6.5, -48, 4, 1, 4, 'p'],
+      [4, 10, -50.5, 4, 6, 1, 'c'],
+      [4, 12.5, -56, 6, 1, 10, 's'],
+    ],
+    coins: [
+      [0, 1, -6], [2, 1, -2], [0, 4, -9.6], [0, 7, -13], [0, 7.5, -16], [0, 7, -24],
+      [0, 7, -30], [0, 6.5, -37], [2, 8, -43.5], [4, 10, -49.6], [4, 14, -55], [4, 14, -58],
+    ],
+  },
+  {
+    name: 'Lava-Tempel',
+    spawn: [0, 0, 1],
+    goal: [0, 11, -63],
+    boxes: [
+      [0, -2, -30, 70, 0.4, 90, 'l'],    // Lava-Boden
+      [0, -0.5, 0, 6, 1, 6, 's'],
+      [0, -0.5, -6, 2, 1, 2, 'p'],
+      [2.5, 0, -10, 2, 1, 2, 'p'],
+      [0, 0.5, -14, 2, 1, 2, 'p'],
+      [-2.5, 1, -18, 2, 1, 2, 'p'],
+      [0, 1, -24, 8, 1, 6, 's'],
+      [0, 3.8, -24, 8, 2, 2, 'o'],
+      [0, 6, -27.5, 4, 10, 1, 'c'],
+      [0, 10.5, -32, 6, 1, 8, 's'],
+      [0, 10.5, -46, 6, 1, 6, 'p'],
+      [0, 10.5, -53, 1.2, 1, 8, 'p'],
+      [0, 10.5, -61, 6, 1, 8, 's'],
+    ],
+    coins: [
+      [0, 1, -1.5], [0, 1, -6], [2.5, 1.5, -10], [0, 2, -14], [-2.5, 2.5, -18], [0, 2, -24],
+      [0, 6, -26.6], [0, 12, -32], [0, 12.5, -39.5], [0, 12, -53], [0, 12, -61],
+    ],
+  },
+];
+
+/* =====================================================================
+   GRUNDGERÜST (Renderer, Szene, Licht)
+   ===================================================================== */
+const $ = (s) => document.querySelector(s);
+const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+document.body.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x8fd3ff);
+scene.fog = new THREE.Fog(0x8fd3ff, 45, 150);
+
+const camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.1, 400);
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x6b8f5a, 1.0));
+const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 100 });
+sun.shadow.bias = -0.0005;
+scene.add(sun, sun.target);
+
+// Wolken
+const cloudMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 });
+for (let i = 0; i < 26; i++) {
+  const c = new THREE.Mesh(
+    new THREE.BoxGeometry(6 + Math.random() * 8, 1.5 + Math.random() * 1.5, 4 + Math.random() * 5),
+    cloudMat
+  );
+  c.position.set((Math.random() - 0.5) * 160, 25 + Math.random() * 20, 25 - Math.random() * 130);
+  scene.add(c);
+}
+
+/* =====================================================================
+   SPIELFIGUR (Block-Look)
+   ===================================================================== */
+function part(w, h, d, color) {
+  const m = new THREE.Mesh(
+    new THREE.BoxGeometry(w, h, d),
+    new THREE.MeshStandardMaterial({ color, roughness: 0.6 })
+  );
+  m.castShadow = true;
+  return m;
+}
+function limb(w, h, d, color, x, y) {
+  const pivot = new THREE.Group();
+  pivot.position.set(x, y, 0);
+  const m = part(w, h, d, color);
+  m.position.y = -h / 2;
+  pivot.add(m);
+  return pivot;
+}
+
+const char = new THREE.Group();
+const body = new THREE.Group();
+char.add(body);
+const legL = limb(0.38, 0.8, 0.38, SKIN.legs, -0.2, 0.8);
+const legR = limb(0.38, 0.8, 0.38, SKIN.legs, 0.2, 0.8);
+const torso = part(0.8, 0.8, 0.42, SKIN.torso); torso.position.y = 1.2;
+const armL = limb(0.3, 0.78, 0.3, SKIN.arms, -0.56, 1.58);
+const armR = limb(0.3, 0.78, 0.3, SKIN.arms, 0.56, 1.58);
+const head = part(0.55, 0.55, 0.55, SKIN.head); head.position.y = 1.88;
+const eyeL = part(0.08, 0.12, 0.02, SKIN.eyes); eyeL.position.set(-0.12, 1.93, 0.28);
+const eyeR = part(0.08, 0.12, 0.02, SKIN.eyes); eyeR.position.set(0.12, 1.93, 0.28);
+const mouth = part(0.22, 0.05, 0.02, SKIN.eyes); mouth.position.set(0, 1.77, 0.28);
+body.add(legL, legR, torso, armL, armR, head, eyeL, eyeR, mouth);
+body.scale.setScalar(0.84);
+scene.add(char);
+
+/* =====================================================================
+   LEVEL BAUEN
+   ===================================================================== */
+const TYPE_COLORS = { g: 0x5cc85a, p: 0xf2994a, s: 0x9aa5b1, o: 0x9b51e0 };
+
+function makeLadderTexture() {
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 64;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#8b5a2b'; g.fillRect(0, 0, 64, 64);
+  g.fillStyle = '#5e3b1a'; g.fillRect(0, 26, 64, 12);
+  const t = new THREE.CanvasTexture(cv);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.magFilter = THREE.NearestFilter;
+  return t;
+}
+const ladderTex = makeLadderTexture();
+
+const levelGroup = new THREE.Group();
+scene.add(levelGroup);
+
+let solids = [], climbs = [], lavas = [], coins = [], lavaMats = [];
+let goalObj = null, goalPos = new THREE.Vector3();
+let cur = 0, levelTime = 0, coinCount = 0;
+
+function buildLevel(i) {
+  levelGroup.clear();
+  solids = []; climbs = []; lavas = []; coins = []; lavaMats = [];
+  const L = LEVELS[i];
+
+  for (const [x, y, z, w, h, d, t] of L.boxes) {
+    let mat;
+    if (t === 'c') {
+      const tex = ladderTex.clone();
+      tex.needsUpdate = true;
+      tex.repeat.set(1, h / 0.8);
+      mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8 });
+    } else if (t === 'l') {
+      mat = new THREE.MeshStandardMaterial({ color: 0xff5a1f, emissive: 0xff3300, emissiveIntensity: 1, roughness: 0.4 });
+      lavaMats.push(mat);
+    } else {
+      mat = new THREE.MeshStandardMaterial({ color: TYPE_COLORS[t] ?? 0xcccccc, roughness: 0.75 });
+    }
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    m.position.set(x, y, z);
+    m.castShadow = t !== 'l';
+    m.receiveShadow = true;
+    levelGroup.add(m);
+
+    const edges = new THREE.LineSegments(
+      new THREE.EdgesGeometry(m.geometry),
+      new THREE.LineBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.25 })
+    );
+    edges.position.copy(m.position);
+    levelGroup.add(edges);
+
+    const box = { minX: x - w / 2, maxX: x + w / 2, minY: y - h / 2, maxY: y + h / 2, minZ: z - d / 2, maxZ: z + d / 2 };
+    if (t === 'l') lavas.push(box);
+    else {
+      solids.push(box);
+      if (t === 'c') climbs.push(box);
+    }
+  }
+
+  // Münzen
+  const coinGeo = new THREE.CylinderGeometry(0.4, 0.4, 0.1, 20);
+  const coinMat = new THREE.MeshStandardMaterial({ color: 0xffd700, metalness: 0.6, roughness: 0.3, emissive: 0x664400, emissiveIntensity: 0.4 });
+  for (const [x, y, z] of L.coins) {
+    const c = new THREE.Mesh(coinGeo, coinMat);
+    c.rotation.x = Math.PI / 2;
+    c.position.set(x, y, z);
+    c.castShadow = true;
+    levelGroup.add(c);
+    coins.push({ mesh: c, taken: false });
+  }
+
+  // Ziel-Flagge
+  goalObj = new THREE.Group();
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 3.2), new THREE.MeshStandardMaterial({ color: 0xffffff }));
+  pole.position.y = 1.6; pole.castShadow = true;
+  const flag = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.7, 0.05), new THREE.MeshStandardMaterial({ color: 0xeb5757 }));
+  flag.position.set(0.62, 2.8, 0); flag.castShadow = true;
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(1.1, 0.08, 8, 32), new THREE.MeshStandardMaterial({ color: 0xffe066, emissive: 0xffcc00, emissiveIntensity: 1 }));
+  ring.rotation.x = Math.PI / 2; ring.position.y = 0.1;
+  goalObj.add(pole, flag, ring);
+  goalObj.userData.ring = ring;
+  goalPos.set(...L.goal);
+  goalObj.position.copy(goalPos);
+  levelGroup.add(goalObj);
+
+  coinCount = 0;
+  levelTime = 0;
+  respawn();
+}
+
+/* =====================================================================
+   SPIELER-ZUSTAND & EINGABE
+   ===================================================================== */
+const R = PHYS.radius;
+const P = {
+  pos: new THREE.Vector3(), vx: 0, vy: 0, vz: 0,
+  onGround: false, ducking: false, climbing: false,
+  coyote: 0, jumpBuf: 0, dashTimer: 0, dashCd: 0, airDash: true,
+  dashDir: new THREE.Vector3(), facing: Math.PI, phase: 0,
+};
+let yaw = 0, pitch = 0.35;
+const CAM_DIST = 7;
+let state = 'menu';
+
+function respawn() {
+  const L = LEVELS[cur];
+  P.pos.set(...L.spawn);
+  P.vx = P.vy = P.vz = 0;
+  P.dashTimer = 0; P.ducking = false; P.climbing = false;
+  P.facing = Math.PI;
+  yaw = 0;
+}
+
+const keys = {};
+const input = { jumpPressed: false, dashPressed: false };
+const touch = { x: 0, y: 0, sprint: false, duck: false };
+
+addEventListener('keydown', (e) => {
+  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
+  keys[e.code] = true;
+  if (e.repeat) return;
+  if (e.code === 'Space') input.jumpPressed = true;
+  if (e.code === 'KeyQ' || e.code === 'KeyE') input.dashPressed = true;
+  if (e.code === 'KeyR' && state === 'play') { respawn(); showToast('Neustart'); }
+});
+addEventListener('keyup', (e) => { keys[e.code] = false; });
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+
+function readInput() {
+  let x = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + touch.x;
+  let y = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) + touch.y;
+  x = Math.max(-1, Math.min(1, x));
+  y = Math.max(-1, Math.min(1, y));
+  const joyFar = Math.hypot(touch.x, touch.y) > 0.92;
+  return {
+    x, y,
+    sprint: keys.ShiftLeft || keys.ShiftRight || touch.sprint || joyFar,
+    duck: keys.KeyC || touch.duck,
+  };
+}
+
+// Maus-Kamera
+renderer.domElement.addEventListener('click', () => {
+  if (state === 'play' && !isTouch && document.pointerLockElement !== renderer.domElement) {
+    try { const p = renderer.domElement.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (_) {}
+  }
+});
+addEventListener('mousemove', (e) => {
+  const locked = document.pointerLockElement === renderer.domElement;
+  if (locked || ((e.buttons & 1) && e.target === renderer.domElement)) {
+    yaw -= e.movementX * 0.0025;
+    pitch += e.movementY * 0.0025;
+    clampPitch();
+  }
+});
+function clampPitch() { pitch = Math.max(-0.1, Math.min(1.25, pitch)); }
+
+// Touch-Kamera (wischen)
+let camTouch = null;
+const cv = renderer.domElement;
+cv.addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  for (const t of e.changedTouches) if (!camTouch) camTouch = { id: t.identifier, x: t.clientX, y: t.clientY };
+}, { passive: false });
+cv.addEventListener('touchmove', (e) => {
+  e.preventDefault();
+  for (const t of e.changedTouches) {
+    if (camTouch && t.identifier === camTouch.id) {
+      yaw -= (t.clientX - camTouch.x) * 0.006;
+      pitch += (t.clientY - camTouch.y) * 0.004;
+      clampPitch();
+      camTouch.x = t.clientX; camTouch.y = t.clientY;
+    }
+  }
+}, { passive: false });
+const endCam = (e) => { for (const t of e.changedTouches) if (camTouch && t.identifier === camTouch.id) camTouch = null; };
+cv.addEventListener('touchend', endCam);
+cv.addEventListener('touchcancel', endCam);
+
+// Joystick
+const joy = $('#joy'), knob = $('#knob');
+let joyId = null;
+function moveJoy(t) {
+  const r = joy.getBoundingClientRect();
+  let dx = t.clientX - (r.left + r.width / 2), dy = t.clientY - (r.top + r.height / 2);
+  const max = r.width / 2 - 10, len = Math.hypot(dx, dy);
+  if (len > max) { dx *= max / len; dy *= max / len; }
+  knob.style.transform = `translate(${dx}px, ${dy}px)`;
+  touch.x = dx / max; touch.y = -dy / max;
+}
+joy.addEventListener('touchstart', (e) => { e.preventDefault(); const t = e.changedTouches[0]; joyId = t.identifier; moveJoy(t); }, { passive: false });
+joy.addEventListener('touchmove', (e) => { e.preventDefault(); for (const t of e.changedTouches) if (t.identifier === joyId) moveJoy(t); }, { passive: false });
+const endJoy = (e) => {
+  for (const t of e.changedTouches) if (t.identifier === joyId) { joyId = null; touch.x = touch.y = 0; knob.style.transform = ''; }
+};
+joy.addEventListener('touchend', endJoy);
+joy.addEventListener('touchcancel', endJoy);
+
+// Touch-Tasten
+document.querySelectorAll('.tb').forEach((b) => {
+  const a = b.dataset.act;
+  b.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    if (a === 'sprint') { touch.sprint = !touch.sprint; b.classList.toggle('on', touch.sprint); return; }
+    b.classList.add('on');
+    if (a === 'jump') input.jumpPressed = true;
+    if (a === 'dash') input.dashPressed = true;
+    if (a === 'duck') touch.duck = true;
+  }, { passive: false });
+  const up = (e) => {
+    e.preventDefault();
+    if (a === 'sprint') return;
+    b.classList.remove('on');
+    if (a === 'duck') touch.duck = false;
+  };
+  b.addEventListener('touchend', up, { passive: false });
+  b.addEventListener('touchcancel', up, { passive: false });
+});
+
+/* =====================================================================
+   KOLLISION
+   ===================================================================== */
+function overlaps(b, x, y, z, h, pad = 0) {
+  return x + R + pad > b.minX && x - R - pad < b.maxX &&
+         z + R + pad > b.minZ && z - R - pad < b.maxZ &&
+         y + h > b.minY && y < b.maxY;
+}
+function hitSolid(x, y, z, h) {
+  for (const b of solids) if (overlaps(b, x, y, z, h)) return b;
+  return null;
+}
+
+/* =====================================================================
+   SPIEL-LOGIK (jedes Bild)
+   ===================================================================== */
+function update(dt) {
+  const inp = readInput();
+  levelTime += dt;
+
+  // Bewegungsrichtung relativ zur Kamera
+  const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+  const rx = Math.cos(yaw), rz = -Math.sin(yaw);
+  let mx = rx * inp.x + fx * inp.y;
+  let mz = rz * inp.x + fz * inp.y;
+  const mlen = Math.hypot(mx, mz);
+  if (mlen > 1) { mx /= mlen; mz /= mlen; }
+  const moving = mlen > 0.1;
+
+  // Ducken (aufstehen nur, wenn oben Platz ist)
+  if (inp.duck) P.ducking = true;
+  else if (P.ducking && !hitSolid(P.pos.x, P.pos.y, P.pos.z, PHYS.height)) P.ducking = false;
+  const h = P.ducking ? PHYS.duckHeight : PHYS.height;
+
+  const sprinting = inp.sprint && !P.ducking;
+  const speed = P.ducking ? PHYS.duck : (sprinting ? PHYS.sprint : PHYS.walk);
+
+  // Dash
+  P.dashCd -= dt;
+  if (input.dashPressed && P.dashCd <= 0 && (P.onGround || P.airDash) && !P.ducking) {
+    P.dashTimer = PHYS.dashTime;
+    P.dashCd = PHYS.dashCooldown;
+    if (moving) P.dashDir.set(mx, 0, mz).normalize();
+    else P.dashDir.set(Math.sin(P.facing), 0, Math.cos(P.facing));
+    if (!P.onGround) P.airDash = false;
+  }
+  input.dashPressed = false;
+
+  if (P.dashTimer > 0) {
+    P.dashTimer -= dt;
+    P.vx = P.dashDir.x * PHYS.dash;
+    P.vz = P.dashDir.z * PHYS.dash;
+    P.vy = 0;
+  } else {
+    const accel = P.onGround ? 18 : 7;
+    const k = Math.min(1, accel * dt);
+    P.vx += (mx * speed - P.vx) * k;
+    P.vz += (mz * speed - P.vz) * k;
+  }
+
+  // Klettern: an Kletterwand + nach vorne drücken
+  P.climbing = false;
+  if (P.dashTimer <= 0 && !P.ducking && inp.y > 0.3) {
+    for (const b of climbs) {
+      if (overlaps(b, P.pos.x, P.pos.y, P.pos.z, h, 0.15)) { P.climbing = true; break; }
+    }
+    if (P.climbing) P.vy = PHYS.climb;
+  }
+
+  // Springen (mit "Coyote Time" und Sprung-Puffer, fühlt sich fairer an)
+  P.coyote = P.onGround ? 0.1 : P.coyote - dt;
+  P.jumpBuf = input.jumpPressed ? 0.12 : P.jumpBuf - dt;
+  input.jumpPressed = false;
+  if (P.jumpBuf > 0 && P.coyote > 0) {
+    P.vy = PHYS.jump;
+    P.jumpBuf = 0; P.coyote = 0;
+  }
+
+  // Schwerkraft
+  if (!P.climbing && P.dashTimer <= 0) P.vy -= PHYS.gravity * dt;
+  P.vy = Math.max(P.vy, -40);
+
+  // Bewegen + Kollision, Achse für Achse
+  let b;
+  P.pos.x += P.vx * dt;
+  if ((b = hitSolid(P.pos.x, P.pos.y, P.pos.z, h))) {
+    P.pos.x = P.vx > 0 ? b.minX - R - 0.001 : b.maxX + R + 0.001; P.vx = 0;
+  }
+  P.pos.z += P.vz * dt;
+  if ((b = hitSolid(P.pos.x, P.pos.y, P.pos.z, h))) {
+    P.pos.z = P.vz > 0 ? b.minZ - R - 0.001 : b.maxZ + R + 0.001; P.vz = 0;
+  }
+  P.onGround = false;
+  P.pos.y += P.vy * dt;
+  if ((b = hitSolid(P.pos.x, P.pos.y, P.pos.z, h))) {
+    if (P.vy <= 0) { P.pos.y = b.maxY; P.onGround = true; P.airDash = true; }
+    else P.pos.y = b.minY - h - 0.001;
+    P.vy = 0;
+  }
+
+  // Runtergefallen oder Lava?
+  if (P.pos.y < -20 || lavas.some((l) => overlaps(l, P.pos.x, P.pos.y, P.pos.z, h))) {
+    respawn();
+    showToast('Autsch! 🔥');
+    return;
+  }
+
+  // Münzen einsammeln
+  for (const c of coins) {
+    if (c.taken) continue;
+    const dx = c.mesh.position.x - P.pos.x, dy = c.mesh.position.y - (P.pos.y + h / 2), dz = c.mesh.position.z - P.pos.z;
+    if (dx * dx + dy * dy + dz * dz < 1.3 * 1.3) {
+      c.taken = true; c.mesh.visible = false; coinCount++;
+    }
+  }
+
+  // Ziel erreicht?
+  if (Math.hypot(P.pos.x - goalPos.x, P.pos.z - goalPos.z) < 1.3 && Math.abs(P.pos.y - goalPos.y) < 2.5) {
+    finishLevel();
+  }
+
+  // Blickrichtung der Figur
+  if (moving && P.dashTimer <= 0) P.facing = lerpAngle(P.facing, Math.atan2(mx, mz), Math.min(1, 12 * dt));
+  if (P.dashTimer > 0) P.facing = Math.atan2(P.dashDir.x, P.dashDir.z);
+}
+
+function lerpAngle(a, b, t) {
+  let d = ((b - a + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+  return a + d * t;
+}
+
+/* =====================================================================
+   ANIMATION DER FIGUR
+   ===================================================================== */
+function animateChar(dt) {
+  char.position.copy(P.pos);
+  char.rotation.y = P.facing;
+  const sp = Math.hypot(P.vx, P.vz);
+  P.phase += dt * (P.climbing ? 10 : sp * 1.5);
+
+  let lL, lR, aL, aR;
+  if (P.climbing) {
+    const c = Math.sin(P.phase);
+    aL = -2.6 + c * 0.4; aR = -2.6 - c * 0.4; lL = c * 0.5; lR = -c * 0.5;
+  } else if (!P.onGround) {
+    lL = -0.5; lR = 0.3; aL = -2.4; aR = -2.4;
+  } else {
+    const s = Math.sin(P.phase) * Math.min(1, sp / 6) * 0.9;
+    lL = s; lR = -s; aL = -s; aR = s;
+  }
+  const k = Math.min(1, 20 * dt);
+  legL.rotation.x += (lL - legL.rotation.x) * k;
+  legR.rotation.x += (lR - legR.rotation.x) * k;
+  armL.rotation.x += (aL - armL.rotation.x) * k;
+  armR.rotation.x += (aR - armR.rotation.x) * k;
+
+  const lean = P.dashTimer > 0 ? 0.5 : 0;
+  body.rotation.x += (lean - body.rotation.x) * k;
+  const sy = (P.ducking ? 0.55 : 1) * 0.84;
+  body.scale.y += (sy - body.scale.y) * k;
+}
+
+/* =====================================================================
+   KAMERA
+   ===================================================================== */
+const camTarget = new THREE.Vector3();
+function updateCamera(dt) {
+  const tgt = new THREE.Vector3(P.pos.x, P.pos.y + 1.4, P.pos.z);
+  camTarget.lerp(tgt, Math.min(1, 10 * dt));
+  const cp = Math.cos(pitch);
+  camera.position.set(
+    camTarget.x + Math.sin(yaw) * cp * CAM_DIST,
+    camTarget.y + Math.sin(pitch) * CAM_DIST,
+    camTarget.z + Math.cos(yaw) * cp * CAM_DIST
+  );
+  camera.lookAt(camTarget);
+  sun.position.set(P.pos.x + 15, P.pos.y + 25, P.pos.z + 10);
+  sun.target.position.copy(P.pos);
+}
+
+/* =====================================================================
+   HUD, MENÜS, BESTZEITEN
+   ===================================================================== */
+function loadBest(i) {
+  try { const v = parseFloat(localStorage.getItem('blockrunner_best_' + i)); return isNaN(v) ? null : v; }
+  catch (_) { return null; }
+}
+function saveBest(i, t) {
+  try { localStorage.setItem('blockrunner_best_' + i, String(t)); } catch (_) {}
+}
+const fmt = (t) => t.toFixed(2) + ' s';
+
+function updateHUD() {
+  $('#lvlPill').textContent = `Level ${cur + 1}: ${LEVELS[cur].name}`;
+  $('#coinPill').textContent = `🪙 ${coinCount} / ${coins.length}`;
+  $('#timePill').textContent = '⏱ ' + fmt(levelTime);
+  const best = loadBest(cur);
+  $('#bestPill').textContent = '🏆 ' + (best ? fmt(best) : '–');
+  $('#dashPill').style.opacity = P.dashCd <= 0 && (P.onGround || P.airDash) ? 1 : 0.35;
+  const showHint = state === 'play' && !isTouch && document.pointerLockElement !== renderer.domElement;
+  $('#hint').style.display = showHint ? 'block' : 'none';
+}
+
+let toastTimer = null;
+function showToast(text) {
+  const t = $('#toast');
+  t.textContent = text; t.style.opacity = 1;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (t.style.opacity = 0), 900);
+}
+
+function startLevel(i) {
+  cur = i;
+  buildLevel(i);
+  camTarget.set(P.pos.x, P.pos.y + 1.4, P.pos.z);
+  pitch = 0.35;
+  state = 'play';
+  $('#menu').classList.add('hidden');
+  $('#doneMenu').classList.add('hidden');
+  if (isTouch) $('#touch').style.display = 'block';
+  showToast(`Level ${i + 1}`);
+}
+
+function finishLevel() {
+  state = 'done';
+  if (document.pointerLockElement) document.exitPointerLock();
+  $('#touch').style.display = 'none';
+  const old = loadBest(cur);
+  const isNew = old === null || levelTime < old;
+  if (isNew) saveBest(cur, levelTime);
+  const last = cur === LEVELS.length - 1;
+  $('#doneTitle').textContent = last ? '🎉 Alle Level geschafft!' : 'Level geschafft!';
+  $('#doneStats').innerHTML =
+    `Zeit: <b>${fmt(levelTime)}</b><br>` +
+    `Münzen: <b>${coinCount} / ${coins.length}</b><br>` +
+    (isNew ? '<span class="newbest">Neue Bestzeit! 🏆</span>' : `Bestzeit: ${fmt(old)}`);
+  $('#nextBtn').textContent = last ? 'Von vorne ▶' : 'Weiter ▶';
+  $('#doneMenu').classList.remove('hidden');
+  renderLevelButtons();
+}
+
+function showMenu() {
+  state = 'menu';
+  $('#doneMenu').classList.add('hidden');
+  $('#menu').classList.remove('hidden');
+  $('#touch').style.display = 'none';
+  renderLevelButtons();
+}
+
+function renderLevelButtons() {
+  const wrap = $('#levelBtns');
+  wrap.innerHTML = '';
+  LEVELS.forEach((L, i) => {
+    const b = document.createElement('button');
+    b.className = 'btn small';
+    const best = loadBest(i);
+    b.textContent = `Level ${i + 1}` + (best ? ` · ${best.toFixed(1)}s` : '');
+    b.onclick = () => startLevel(i);
+    wrap.appendChild(b);
+  });
+}
+
+$('#playBtn').onclick = () => startLevel(0);
+$('#nextBtn').onclick = () => startLevel((cur + 1) % LEVELS.length);
+$('#retryBtn').onclick = () => startLevel(cur);
+$('#menuBtn').onclick = showMenu;
+if (isTouch) {
+  $('#controlsDesktop').classList.add('hidden');
+  $('#controlsTouch').classList.remove('hidden');
+}
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+/* =====================================================================
+   HAUPTSCHLEIFE
+   ===================================================================== */
+const clock = new THREE.Clock();
+let t = 0;
+buildLevel(0);
+renderLevelButtons();
+
+function loop() {
+  requestAnimationFrame(loop);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  t += dt;
+
+  if (state === 'play') update(dt);
+  else if (state === 'menu') yaw += dt * 0.25;
+
+  for (const c of coins) if (!c.taken) c.mesh.rotation.z += dt * 3;
+  if (goalObj) goalObj.userData.ring.scale.setScalar(1 + Math.sin(t * 3) * 0.08);
+  for (const m of lavaMats) m.emissiveIntensity = 0.8 + Math.sin(t * 2) * 0.3;
+
+  animateChar(dt);
+  updateCamera(dt);
+  updateHUD();
+  renderer.render(scene, camera);
+}
+loop();
+</script>
+</body>
+</html>
