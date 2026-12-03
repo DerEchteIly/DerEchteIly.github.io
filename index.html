@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="de">
 <head>
@@ -14,73 +13,6 @@
   }
   canvas { display: block; }
   .hidden { display: none !important; }
- <style>
-    #weigt-abi-box {
-        position: fixed;
-        top: 20px;
-        left: 50%;
-        transform: translateX(-50%);
-        background-color: #ffffff;
-        color: #111111;
-        padding: 15px 20px;
-        border-radius: 15px;
-        width: 85%;
-        max-width: 500px;
-        box-shadow: 0 5px 20px rgba(0,0,0,0.5);
-        display: flex;
-        align-items: center;
-        gap: 15px;
-        opacity: 0;
-        pointer-events: none;
-        transition: opacity 0.3s ease, transform 0.3s ease;
-        z-index: 9999;
-    }
-    #weigt-abi-box.sichtbar {
-        opacity: 1;
-        transform: translateX(-50%) translateY(5px);
-    }
-    .avatar-icon {
-        width: 55px;
-        height: 55px;
-        background-color: #ff9800;
-        border-radius: 50%;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-weight: bold;
-        font-size: 1.2rem;
-        color: #121212;
-        flex-shrink: 0;
-        border: 3px solid #121212;
-    }
-    .spruch-inhalt h3 {
-        font-size: 1rem;
-        color: #d97706;
-        margin: 0 0 4px 0;
-    }
-    .spruch-inhalt p {
-        font-size: 0.95rem;
-        line-height: 1.3;
-        font-weight: 500;
-        margin: 0;
-    }
-    .rage-badge {
-        background-color: #ef4444;
-        color: white;
-        font-size: 0.7rem;
-        padding: 2px 6px;
-        border-radius: 4px;
-        margin-left: 6px;
-    }
-    .mot-badge {
-        background-color: #10b981;
-        color: white;
-        font-size: 0.7rem;
-        padding: 2px 6px;
-        border-radius: 4px;
-        margin-left: 6px;
-    }
-</style>
 
   /* ---------- HUD ---------- */
   #hud {
@@ -182,16 +114,7 @@
 </script>
 </head>
 <body>
-<body>
 
-  <!-- HIER EINFÜGEN: WEIGT ABI SPRECHBLASE -->
-  <div id="weigt-abi-box">
-      <div class="avatar-icon">WA</div>
-      <div class="spruch-inhalt">
-          <h3 id="abi-titel">Weigt Abi</h3>
-          <p id="abi-text">Mach dich bereit!</p>
-      </div>
-  </div>
 <!-- HUD -->
 <div id="hud">
   <div class="hudL">
@@ -216,10 +139,10 @@
 <div class="overlay" id="menu">
   <div class="card">
     <h1 id="gameTitle">SKY CLIMB</h1>
-    <p class="tag">Schaffst du es bis hoch in den Himmel?</p>
+    <p class="tag">Klettere 10.000 Meter hoch in den Himmel!</p>
     <div class="info" id="progressInfo"></div>
     <button class="btn" id="playBtn">▶ Starten</button>
-    <button class="btn blue" id="skinBtn">🎨 Avatar ändern</button>
+    <button class="btn blue" id="skinBtn">🎨 Skin ändern</button>
     <details class="controls" id="controlsBox">
       <summary>Steuerung</summary>
       <div id="controlsDesktop">
@@ -1315,7 +1238,6 @@ function update(dt) {
   if (P.airPeak - P.pos.y > FALL_LIMIT || P.pos.y < cp.maxY - 12) {
     save.falls++;
     respawn();
-   zeigeWeigtAbiSpruch();
     showToast('💀 Zurück zum Checkpoint');
     saveGame();
     return;
@@ -1613,56 +1535,10 @@ function loop() {
 }
 loop();
 </script>
-  <!-- Hier endet dein bisheriger Sky-Climb-Code -->
-    </script>
-
-    <!-- HIER DEN WEIGT-ABI-BLOCK EINFÜGEN: -->
-    <script>
-        const abiBox = document.getElementById("weigt-abi-box");
-        const abiTitel = document.getElementById("abi-titel");
-        const abiText = document.getElementById("abi-text");
-        let spruchTimeout;
-
-        const motivationsSprueche = [
-            "Kopf hoch, Bruder! Beim nächsten Mal packst du den Sprung locker.",
-            "Jeder Meister ist mal gefallen. Steh auf und zeig es ihnen!",
-            "Kein Stress, das war nur zum Aufwärmen. Jetzt gilt's!",
-            "Du hast das drauf! Konzentrier dich einfach auf die nächste Kante.",
-            "Stark gekämpft, nächstes Mal sitzt das Timing perfekt!"
-        ];
-
-        const ragebaitSprueche = [
-            "Digga, spielst du mit verbundenen Augen oder mit den Füßen?",
-            "Meine Oma springt besser als du – und die hat kein WLAN!",
-            "War das Absicht oder bist du wirklich so lost?",
-            "Bro, die Schwerkraft ist heute echt dein größter Feind, was?",
-            "Lösch das Spiel einfach, das tut ja beim Zugucken weh!",
-            "Sogar ein NPC hätte den Sprung geschafft..."
-        ];
-
-        function zeigeWeigtAbiSpruch() {
-            const istMotivation = Math.random() > 0.5;
-            let spruch = "";
-
-            if (istMotivation) {
-                spruch = motivationsSprueche[Math.floor(Math.random() * motivationsSprueche.length)];
-                abiTitel.innerHTML = 'Weigt Abi <span class="mot-badge">MOTIVATION</span>';
-            } else {
-                spruch = ragebaitSprueche[Math.floor(Math.random() * ragebaitSprueche.length)];
-                abiTitel.innerHTML = 'Weigt Abi <span class="rage-badge">RAGEBAIT</span>';
-            }
-
-            abiText.textContent = spruch;
-            abiBox.classList.add("sichtbar");
-
-            clearTimeout(spruchTimeout);
-            spruchTimeout = setTimeout(() => {
-                abiBox.classList.remove("sichtbar");
-            }, 4500);
-        }
-    </script>
-
 </body>
 </html>
-</body>
-</html>
+
+
+
+
+
