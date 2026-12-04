@@ -252,6 +252,20 @@
   <div class="lbl">Gesicht</div><div class="opts" id="optFace"></div>
   <div class="lbl">T-Shirt</div><div class="sw" id="swShirt"></div>
   <div class="lbl">Hose</div><div class="sw" id="swPants"></div>
+  <div class="lbl" style="margin-top:26px;font-size:15px;color:#b3261e">👨‍🏫 Herr Weigt (dein Begleiter)</div>
+  <div class="lbl">Name</div>
+  <input id="wName" maxlength="16" placeholder="Herr Weigt" style="width:100%;font:inherit;font-size:16px;padding:10px 12px;border:2px solid #d5deea;border-radius:10px">
+  <div class="lbl">Outfit</div><div class="opts" id="optWOutfit"></div>
+  <div class="lbl">Haare</div><div class="opts" id="optWHair"></div>
+  <div class="lbl">Haarfarbe</div><div class="sw" id="swWHair"></div>
+  <div class="lbl">Kopfbedeckung</div><div class="opts" id="optWHat"></div>
+  <div class="lbl">Sakko / Pulli</div><div class="sw" id="swWJacket"></div>
+  <div class="lbl">Hemd</div><div class="sw" id="swWShirt"></div>
+  <div class="lbl">Krawatte</div><div class="sw" id="swWTie"></div>
+  <div class="lbl">Hose</div><div class="sw" id="swWPants"></div>
+  <div class="lbl">Hautfarbe</div><div class="sw" id="swWSkin"></div>
+  <div class="lbl">Extras</div><div class="opts" id="optWExtra"></div>
+  <button class="btn red" id="wReset" style="margin-top:12px">↺ Herr Weigt zurücksetzen</button>
   <button class="btn" id="skinDone" style="margin-top:18px">✓ Fertig</button>
 </div>
 
@@ -1202,44 +1216,120 @@ function flagsToState(fl, speed) {
 /* =====================================================================
    HERR WEIGT – dein ständiger Begleiter (schwebt mit Propeller-Mütze)
    ===================================================================== */
+const WEIGT_DEFAULT = {
+  name: 'Herr Weigt', outfit: 'lehrer', jacket: '#6d5a4a', shirt: '#f4f4f4', tie: '#c0392b', pants: '#3e3e46',
+  skin: '#f0c8a0', hair: '#b0b0b0', hairStyle: 'seiten', hat: 'propeller', glasses: true, stache: true, pointer: true,
+};
+const WEIGT_OUTFITS = {
+  lehrer: { label: 'Lehrer 👔', jacket: '#6d5a4a', shirt: '#f4f4f4', tie: '#c0392b', pants: '#3e3e46', showJacket: true, showTie: true },
+  hemd:   { label: 'Hemd', jacket: '#6d5a4a', shirt: '#9ec9f0', tie: '#2c3e50', pants: '#6d4c41', showJacket: false, showTie: true },
+  pulli:  { label: 'Pulli', jacket: '#2e7d32', shirt: '#f4f4f4', tie: '#c0392b', pants: '#34495e', showJacket: true, showTie: false },
+  hawaii: { label: 'Hawaii 🌺', jacket: '#6d5a4a', shirt: '#ff7043', tie: '#c0392b', pants: '#f2c94c', showJacket: false, showTie: false },
+};
+const WEIGT_OPTIONS = {
+  outfit: Object.entries(WEIGT_OUTFITS).map(([k, v]) => [k, v.label]),
+  hairStyle: [['glatze', 'Glatze'], ['seiten', 'Seiten'], ['voll', 'Voll']],
+  hat: [['keine', 'Keine'], ['propeller', 'Propeller 🚁'], ['barett', 'Doktorhut 🎓'], ['zylinder', 'Zylinder 🎩'], ['cap', 'Cap']],
+  hairColors: ['#1b1b1b', '#5a3825', '#a0522d', '#e6c35c', '#b0b0b0', '#f5f5f5', '#d32f2f', '#2979ff'],
+  clothColors: ['#6d5a4a', '#3e3e46', '#2f80ed', '#eb5757', '#27ae60', '#f2c94c', '#9b51e0', '#111111', '#ffffff', '#ff7043'],
+  skinColors: ['#ffe0bd', '#f0c8a0', '#e0ac69', '#c68642', '#8d5524', '#5c3a1e'],
+};
+function sanitizeWeigt(o) {
+  const s = { ...WEIGT_DEFAULT };
+  if (!o || typeof o !== 'object') return s;
+  const hex = (v, d) => (typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v)) ? v : d;
+  const pick = (v, list, d) => list.some(([k]) => k === v) ? v : d;
+  s.name = String(o.name ?? s.name).replace(/[\u0000-\u001f]/g, '').slice(0, 16) || 'Herr Weigt';
+  s.outfit = pick(o.outfit, WEIGT_OPTIONS.outfit, s.outfit);
+  s.hairStyle = pick(o.hairStyle, WEIGT_OPTIONS.hairStyle, s.hairStyle);
+  s.hat = pick(o.hat, WEIGT_OPTIONS.hat, s.hat);
+  for (const k of ['jacket', 'shirt', 'tie', 'pants', 'skin', 'hair']) s[k] = hex(o[k], s[k]);
+  for (const k of ['glasses', 'stache', 'pointer']) s[k] = typeof o[k] === 'boolean' ? o[k] : s[k];
+  return s;
+}
+let wcfg = sanitizeWeigt(loadJSON('skyclimb_weigt', WEIGT_DEFAULT));
+const saveWeigt = () => saveJSON('skyclimb_weigt', wcfg);
+
 const weigt = (() => {
   const g = new THREE.Group();
-  const skinM = mat(0xf0c8a0), shirtM = mat(0xf4f4f4), tieM = mat(0xc0392b), pantsM = mat(0x6d4c41), grayM = mat(0xb0b0b0), darkM = mat(0x222222);
+  const M = () => new THREE.MeshStandardMaterial({ roughness: 0.65 });
+  const skinM = M(), shirtM = M(), jacketM = M(), tieM = M(), pantsM = M(), hairM = M(), patchM = M();
+  patchM.color.set('#8d6e63');
+  const darkM = mat(0x222222), glassM = mat(0xffffff, { transparent: true, opacity: 0.55 });
   const body = new THREE.Group(); g.add(body);
   const legL = limb(0.34, 0.75, 0.34, pantsM, -0.18, 0.8), legR = limb(0.34, 0.75, 0.34, pantsM, 0.18, 0.8);
   const torso = part(0.8, 0.85, 0.46, shirtM); torso.position.y = 1.22;
-  const tie = part(0.14, 0.55, 0.05, tieM); tie.position.set(0, 1.28, 0.24);
-  const belly = part(0.74, 0.28, 0.5, shirtM); belly.position.set(0, 0.95, 0.02);
-  const armL = limb(0.26, 0.8, 0.26, shirtM, -0.55, 1.58), armR = limb(0.26, 0.8, 0.26, shirtM, 0.55, 1.58);
-  const handL = part(0.24, 0.2, 0.24, skinM); handL.position.y = -0.8; armL.add(handL);
-  const handR = part(0.24, 0.2, 0.24, skinM); handR.position.y = -0.8; armR.add(handR);
+  const jacket = part(0.88, 0.85, 0.5, jacketM); jacket.position.y = 1.22;
+  const front = part(0.22, 0.8, 0.02, shirtM); front.position.set(0, 1.22, 0.26);
+  const tie = part(0.12, 0.55, 0.03, tieM); tie.position.set(0, 1.25, 0.285);
+  const belly = part(0.76, 0.28, 0.52, shirtM); belly.position.set(0, 0.95, 0.02);
+  const armL = limb(0.26, 0.8, 0.26, shirtM, -0.56, 1.58), armR = limb(0.26, 0.8, 0.26, shirtM, 0.56, 1.58);
+  const arms = [armL, armR], sleeves = [], patches = [];
+  for (const a of arms) {
+    const sl = part(0.31, 0.8, 0.31, jacketM); sl.position.y = -0.4; a.add(sl); sleeves.push(sl);
+    const pa = part(0.33, 0.16, 0.33, patchM); pa.position.y = -0.34; a.add(pa); patches.push(pa);
+    const hand = part(0.24, 0.2, 0.24, skinM); hand.position.y = -0.82; a.add(hand);
+  }
+  const pointer = part(0.04, 0.04, 1.1, mat(0xd7ccc8)); pointer.position.set(0, -0.82, 0.55); armR.add(pointer);
   const head = new THREE.Group(); head.position.y = 1.95;
   head.add(part(0.58, 0.58, 0.56, skinM));
-  for (const sx of [-1, 1]) { // graue Haare an den Seiten
-    const h = part(0.08, 0.26, 0.4, grayM); h.position.set(sx * 0.31, 0.02, -0.04); head.add(h);
+  const hairG = new THREE.Group(), hatG = new THREE.Group(), glassesG = new THREE.Group();
+  const bar = part(0.5, 0.04, 0.03, darkM); bar.position.set(0, 0.06, 0.29); glassesG.add(bar);
+  for (const sx of [-1, 1]) {
+    const f = part(0.2, 0.17, 0.03, glassM); f.position.set(sx * 0.13, 0.06, 0.295); glassesG.add(f);
+    const e = part(0.06, 0.06, 0.03, darkM); e.position.set(sx * 0.13, 0.06, 0.31); glassesG.add(e);
   }
-  const gl = part(0.5, 0.04, 0.03, darkM); gl.position.set(0, 0.06, 0.29); head.add(gl);
-  for (const sx of [-1, 1]) { // Brille
-    const f = part(0.2, 0.17, 0.03, mat(0xffffff, { transparent: true, opacity: 0.55 })); f.position.set(sx * 0.13, 0.06, 0.295); head.add(f);
-    const e = part(0.06, 0.06, 0.03, darkM); e.position.set(sx * 0.13, 0.06, 0.31); head.add(e);
-  }
-  const mouth = part(0.2, 0.05, 0.03, darkM); mouth.position.set(0, -0.17, 0.29); head.add(mouth);
-  const stache = part(0.3, 0.07, 0.05, mat(0x555555)); stache.position.set(0, -0.09, 0.3); head.add(stache);
-  // Propeller-Mütze
-  const cap = part(0.6, 0.1, 0.6, mat(0xf2c94c)); cap.position.y = 0.34; head.add(cap);
-  const rod = part(0.04, 0.14, 0.04, darkM); rod.position.y = 0.44; head.add(rod);
-  const prop = new THREE.Group(); prop.position.y = 0.52;
-  prop.add(part(0.9, 0.02, 0.12, mat(0xeb5757)), part(0.12, 0.02, 0.9, mat(0x2f80ed)));
-  head.add(prop);
-  body.add(legL, legR, torso, belly, tie, armL, armR, head);
+  const mouth = part(0.2, 0.05, 0.03, darkM); mouth.position.set(0, -0.17, 0.29);
+  const stache = part(0.3, 0.07, 0.05, mat(0x555555)); stache.position.set(0, -0.09, 0.3);
+  head.add(hairG, hatG, glassesG, mouth, stache);
+  body.add(legL, legR, torso, belly, front, jacket, tie, armL, armR, head);
   body.scale.setScalar(0.62);
-  const tag = makeLabel('Herr Weigt', { bg: 'rgba(120,20,20,.75)', height: 0.36 });
-  tag.position.y = 1.95;
-  g.add(tag);
   g.position.set(0, 0, 0);
   scene.add(g);
-  g.traverse((c) => { if (c.isMesh) c.castShadow = false; });
-  return { g, prop, armL, armR, head, legL, legR, speakT: 0, init: false };
+  const w = { g, prop: new THREE.Group(), armL, armR, head, legL, legR, speakT: 0, init: false, tag: null };
+
+  w.apply = (c) => {
+    const o = WEIGT_OUTFITS[c.outfit] || WEIGT_OUTFITS.lehrer;
+    skinM.color.set(c.skin); shirtM.color.set(c.shirt); jacketM.color.set(c.jacket); tieM.color.set(c.tie);
+    pantsM.color.set(c.pants); hairM.color.set(c.hair);
+    jacket.visible = front.visible = o.showJacket;
+    belly.material = o.showJacket ? jacketM : shirtM;
+    sleeves.forEach((m) => (m.visible = o.showJacket));
+    patches.forEach((m) => (m.visible = o.showJacket && c.outfit === 'lehrer'));
+    tie.visible = o.showTie;
+    pointer.visible = !!c.pointer;
+    glassesG.visible = !!c.glasses; stache.visible = !!c.stache;
+    // Haare
+    while (hairG.children.length) hairG.remove(hairG.children[0]);
+    const hb = (ww, hh, dd, x, y, z) => { const p = part(ww, hh, dd, hairM); p.position.set(x, y, z); hairG.add(p); };
+    if (c.hairStyle !== 'glatze') { hb(0.08, 0.26, 0.4, -0.31, 0.02, -0.04); hb(0.08, 0.26, 0.4, 0.31, 0.02, -0.04); hb(0.6, 0.2, 0.08, 0, 0.0, -0.3); }
+    if (c.hairStyle === 'voll') { hb(0.6, 0.1, 0.58, 0, 0.33, 0); hb(0.6, 0.18, 0.1, 0, 0.22, -0.29); hb(0.6, 0.06, 0.05, 0, 0.27, 0.29); }
+    // Kopfbedeckung
+    while (hatG.children.length) hatG.remove(hatG.children[0]);
+    const ht = (ww, hh, dd, x, y, z, m) => { const p = part(ww, hh, dd, m); p.position.set(x, y, z); hatG.add(p); return p; };
+    w.prop = new THREE.Group();
+    if (c.hat === 'propeller') {
+      ht(0.6, 0.1, 0.6, 0, 0.34, 0, mat(0xf2c94c)); ht(0.04, 0.14, 0.04, 0, 0.44, 0, darkM);
+      w.prop.position.y = 0.52;
+      w.prop.add(part(0.9, 0.02, 0.12, mat(0xeb5757)), part(0.12, 0.02, 0.9, mat(0x2f80ed)));
+      hatG.add(w.prop);
+    } else if (c.hat === 'barett') {
+      ht(0.6, 0.12, 0.6, 0, 0.34, 0, mat(0x222222)); ht(0.84, 0.05, 0.84, 0, 0.42, 0, mat(0x222222));
+      ht(0.04, 0.3, 0.04, 0.38, 0.28, 0.38, mat(0xf2c94c)); ht(0.1, 0.1, 0.1, 0.38, 0.1, 0.38, mat(0xf2c94c));
+    } else if (c.hat === 'zylinder') {
+      ht(0.9, 0.05, 0.9, 0, 0.32, 0, mat(0x111111)); ht(0.56, 0.5, 0.56, 0, 0.58, 0, mat(0x111111)); ht(0.58, 0.1, 0.58, 0, 0.42, 0, mat(0xc0392b));
+    } else if (c.hat === 'cap') {
+      ht(0.62, 0.16, 0.62, 0, 0.33, 0, mat(0x2f80ed)); ht(0.56, 0.05, 0.34, 0, 0.27, 0.42, mat(0x2f80ed));
+    }
+    // Namensschild
+    if (w.tag) { g.remove(w.tag); w.tag.material.map.dispose(); w.tag.material.dispose(); }
+    w.tag = makeLabel(c.name.trim() || 'Herr Weigt', { bg: 'rgba(120,20,20,.75)', height: 0.36 });
+    w.tag.position.y = 1.95;
+    g.add(w.tag);
+    g.traverse((m) => { if (m.isMesh) m.castShadow = false; });
+  };
+  w.apply(wcfg);
+  return w;
 })();
 
 const WEIGT_LINES = {
@@ -1299,7 +1389,9 @@ const WEIGT_LINES = {
   mpJoin: ['Oh, Freunde! Jetzt hab ich mehr Leute zum Auslachen.'],
 };
 const weigtState = { last: new Map(), lastSay: -99, voice: false, hideT: null };
-try { weigtState.voice = localStorage.getItem('skyclimb_voice') === '1'; } catch (_) {}
+weigtState.voice = true; // Standard: Herr Weigt liest seine Sprüche laut vor (im Menü abschaltbar)
+try { const v = localStorage.getItem('skyclimb_voice'); if (v === '0') weigtState.voice = false; } catch (_) {}
+if (!('speechSynthesis' in window)) weigtState.voice = false;
 const stripEmoji = (s) => s.replace(/[\u{1F000}-\u{1FFFF}\u{2600}-\u{27BF}️]/gu, '').replace(/\s+/g, ' ').trim();
 function weigtPick(key, pool) {
   const li = weigtState.last.get(key);
@@ -1324,6 +1416,8 @@ function weigtSay(text, vars = {}, opts = {}) {
       speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(stripEmoji(msg));
       u.lang = 'de-DE'; u.rate = 1.05; u.pitch = 0.8;
+      const vo = speechSynthesis.getVoices().find((v) => /^de/i.test(v.lang));
+      if (vo) u.voice = vo;
       speechSynthesis.speak(u);
     } catch (_) {}
   }
@@ -1351,19 +1445,21 @@ function weigtFall(lost) {
 function updateWeigt(dt) {
   const w = weigt, g = w.g;
   const rx = Math.cos(yaw), rz = -Math.sin(yaw), fx = -Math.sin(yaw), fz = -Math.cos(yaw);
-  const tx = P.pos.x - rx * 1.9 - fx * 0.2, tz = P.pos.z - rz * 1.9 - fz * 0.2;
+  const inSkin = state === 'skin';
+  const tx = inSkin ? P.pos.x + 1.7 : P.pos.x - rx * 1.9 - fx * 0.2, tz = inSkin ? P.pos.z + 0.6 : P.pos.z - rz * 1.9 - fz * 0.2;
   const ty = P.pos.y + 0.8 + Math.sin(worldTime * 2.2) * 0.12;
   if (!w.init || g.position.distanceTo(P.pos) > 30) { g.position.set(tx, ty, tz); w.init = true; }
   const k = 1 - Math.exp(-4.5 * dt);
   g.position.x += (tx - g.position.x) * k; g.position.z += (tz - g.position.z) * k; g.position.y += (ty - g.position.y) * (1 - Math.exp(-6 * dt));
-  g.rotation.y = lerpAngle(g.rotation.y, Math.atan2(P.pos.x - g.position.x, P.pos.z - g.position.z), Math.min(1, 6 * dt));
+  const lx = inSkin ? camera.position.x : P.pos.x, lz = inSkin ? camera.position.z : P.pos.z;
+  g.rotation.y = lerpAngle(g.rotation.y, Math.atan2(lx - g.position.x, lz - g.position.z), Math.min(1, 6 * dt));
   w.prop.rotation.y += dt * 22;
   w.speakT -= dt;
   const talk = w.speakT > 0;
   w.armR.rotation.x += ((talk ? -2.3 + Math.sin(worldTime * 12) * 0.4 : -0.2) - w.armR.rotation.x) * Math.min(1, 12 * dt);
   w.armL.rotation.x += ((talk ? -0.4 : 0.1) - w.armL.rotation.x) * Math.min(1, 12 * dt);
   w.legL.rotation.x = Math.sin(worldTime * 2) * 0.2; w.legR.rotation.x = -w.legL.rotation.x;
-  g.visible = state === 'play' || state === 'menu';
+  g.visible = state === 'play' || state === 'menu' || state === 'skin';
 }
 
 /* =====================================================================
@@ -2353,32 +2449,32 @@ function onSkinChange() {
   rig.setSkin(skin); saveSkin();
   if (mp.active) { const m = { t: 'skin', skin }; if (mp.host) broadcast({ ...m, p: mp.myId }); else sendHost(m); updateRoomUI(); }
 }
-function buildOpts(el, list, key, cls = '') {
+function buildOpts(el, list, key, cls = '', obj = skin, cb = onSkinChange) {
   el.innerHTML = '';
   for (const [val, label] of list) {
     const b = document.createElement('button');
-    b.className = 'opt ' + cls + (skin[key] === val ? ' on' : '');
+    b.className = 'opt ' + cls + (obj[key] === val ? ' on' : '');
     b.textContent = label;
     b.onclick = () => {
-      skin[key] = val; onSkinChange();
+      obj[key] = val; cb();
       el.querySelectorAll('.opt').forEach((x) => x.classList.remove('on'));
       b.classList.add('on');
     };
     el.appendChild(b);
   }
 }
-function buildSwatches(el, colors, key) {
+function buildSwatches(el, colors, key, obj = skin, cb = onSkinChange) {
   el.innerHTML = '';
-  const mark = () => el.querySelectorAll('.swc').forEach((x) => x.classList.toggle('on', x.dataset.c === skin[key]));
+  const mark = () => el.querySelectorAll('.swc').forEach((x) => x.classList.toggle('on', x.dataset.c === obj[key]));
   for (const c of colors) {
     const d = document.createElement('div');
     d.className = 'swc'; d.style.background = c; d.dataset.c = c;
-    d.onclick = () => { skin[key] = c; picker.value = c; onSkinChange(); mark(); };
+    d.onclick = () => { obj[key] = c; picker.value = c; cb(); mark(); };
     el.appendChild(d);
   }
   const picker = document.createElement('input');
-  picker.type = 'color'; picker.value = skin[key]; picker.title = 'Eigene Farbe';
-  picker.oninput = () => { skin[key] = picker.value; onSkinChange(); mark(); };
+  picker.type = 'color'; picker.value = obj[key]; picker.title = 'Eigene Farbe';
+  picker.oninput = () => { obj[key] = picker.value; cb(); mark(); };
   el.appendChild(picker);
   mark();
 }
@@ -2392,6 +2488,38 @@ buildSwatches($('#swSkin'), SKIN_OPTIONS.skinColors, 'skin');
 buildOpts($('#optFace'), SKIN_OPTIONS.face, 'face', 'face');
 buildSwatches($('#swShirt'), SKIN_OPTIONS.clothColors, 'shirt');
 buildSwatches($('#swPants'), SKIN_OPTIONS.clothColors, 'pants');
+
+/* ---------- Herr-Weigt-Editor ---------- */
+function onWeigtChange() { weigt.apply(wcfg); saveWeigt(); }
+function buildWeigtEditor() {
+  const rebuild = () => {
+    buildOpts($('#optWOutfit'), WEIGT_OPTIONS.outfit, 'outfit', '', wcfg, () => {
+      const o = WEIGT_OUTFITS[wcfg.outfit];
+      wcfg.jacket = o.jacket; wcfg.shirt = o.shirt; wcfg.tie = o.tie; wcfg.pants = o.pants;
+      onWeigtChange(); rebuild();
+    });
+    buildOpts($('#optWHair'), WEIGT_OPTIONS.hairStyle, 'hairStyle', '', wcfg, onWeigtChange);
+    buildSwatches($('#swWHair'), WEIGT_OPTIONS.hairColors, 'hair', wcfg, onWeigtChange);
+    buildOpts($('#optWHat'), WEIGT_OPTIONS.hat, 'hat', '', wcfg, onWeigtChange);
+    buildSwatches($('#swWJacket'), WEIGT_OPTIONS.clothColors, 'jacket', wcfg, onWeigtChange);
+    buildSwatches($('#swWShirt'), WEIGT_OPTIONS.clothColors, 'shirt', wcfg, onWeigtChange);
+    buildSwatches($('#swWTie'), WEIGT_OPTIONS.clothColors, 'tie', wcfg, onWeigtChange);
+    buildSwatches($('#swWPants'), WEIGT_OPTIONS.clothColors, 'pants', wcfg, onWeigtChange);
+    buildSwatches($('#swWSkin'), WEIGT_OPTIONS.skinColors, 'skin', wcfg, onWeigtChange);
+    const ex = $('#optWExtra'); ex.innerHTML = '';
+    for (const [k, label] of [['glasses', 'Brille 👓'], ['stache', 'Schnurrbart'], ['pointer', 'Zeigestock']]) {
+      const b = document.createElement('button');
+      b.className = 'opt' + (wcfg[k] ? ' on' : ''); b.textContent = label;
+      b.onclick = () => { wcfg[k] = !wcfg[k]; b.classList.toggle('on', wcfg[k]); onWeigtChange(); };
+      ex.appendChild(b);
+    }
+    const wn = $('#wName'); wn.value = wcfg.name;
+    wn.oninput = () => { wcfg.name = wn.value.slice(0, 16); onWeigtChange(); };
+    $('#wReset').onclick = () => { wcfg = sanitizeWeigt(WEIGT_DEFAULT); onWeigtChange(); rebuild(); };
+  };
+  rebuild();
+}
+buildWeigtEditor();
 
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
