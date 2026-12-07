@@ -145,6 +145,17 @@
   .chk select { font: inherit; font-weight: 700; padding: 4px 8px; border-radius: 8px; border: 2px solid #d5deea; }
   .err { color: #c0392b; font-weight: 700; margin: 6px 0 12px; }
   .btn.small { font-size: 14px; padding: 8px; }
+  #adminPanel .card { max-width: 480px; text-align: left; }
+  #adminPanel h2 { color: #b3261e; text-align: center; }
+  #adminPanel .row { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; align-items: center; }
+  #adminPanel .btn { margin: 4px 0; }
+  #adminPanel input[type=text], #adminPanel input[type=password], #adminPanel input[type=number] { font: inherit; font-size: 16px; padding: 9px 12px; border: 2px solid #d5deea; border-radius: 10px; flex: 1; min-width: 0; user-select: text; -webkit-user-select: text; }
+  .tgl { border: 2px solid #d5deea; background: #fff; border-radius: 10px; padding: 8px 12px; font: inherit; font-weight: 700; cursor: pointer; color: #223; }
+  .tgl.on { border-color: #27ae60; background: #e7f7ee; }
+  .arow { display: flex; justify-content: space-between; align-items: center; gap: 6px; background: #f2f6fc; border-radius: 10px; padding: 6px 10px; margin: 4px 0; font-weight: 700; color: #234; }
+  .arow button { border: 0; border-radius: 8px; padding: 6px 9px; font: inherit; font-weight: 700; font-size: 13px; cursor: pointer; background: #2f80ed; color: #fff; }
+  .arow button.red { background: #eb5757; }
+  #admMsg { min-height: 20px; font-weight: 700; color: #c0392b; text-align: center; }
 </style>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script type="importmap">
@@ -187,6 +198,7 @@
     <button class="btn blue" id="mpBtn">👥 Mit Freunden spielen</button>
     <button class="btn blue" id="skinBtn">🎨 Skin ändern</button>
     <button class="btn blue small" id="voiceBtn">🔇 Herr Weigt spricht: AUS</button>
+    <button class="btn blue small" id="adminBtn">🔑 Admin</button>
     <details class="controls" id="controlsBox">
       <summary>Steuerung</summary>
       <div id="controlsDesktop">
@@ -237,6 +249,36 @@
       <button class="btn" id="mpPlay">▶ Losklettern</button>
       <button class="btn red" id="mpLeave">Raum verlassen</button>
     </div>
+  </div>
+</div>
+
+<!-- Admin -->
+<div class="overlay hidden" id="adminPanel">
+  <div class="card">
+    <h2>🔑 Admin</h2>
+    <div id="admLock">
+      <p class="tag">Passwort eingeben, um Admin-Fähigkeiten freizuschalten:</p>
+      <div class="row"><input type="password" id="admPw" placeholder="Passwort" autocomplete="off"><button class="btn blue" id="admUnlock" style="width:auto;margin:0">Freischalten</button></div>
+    </div>
+    <div id="admMain" class="hidden">
+      <div class="lbl">Fähigkeiten</div>
+      <div class="row">
+        <button class="tgl" id="admFly">🕊️ Fliegen (F)</button>
+        <button class="tgl" id="admGod">🛡️ Unverwundbar</button>
+        <button class="tgl" id="admSpeed">⚡ Turbo</button>
+        <button class="tgl" id="admJump">🦘 Superhüpfer</button>
+      </div>
+      <div class="tag" style="margin:2px 0">Fliegen: Leertaste = hoch, C = runter, Shift = schneller</div>
+      <div class="lbl">Teleport</div>
+      <div class="row"><input type="number" id="admTpH" placeholder="Höhe in m (z. B. 5000)"><button class="btn blue small" id="admTpGo" style="width:auto;margin:0">Los</button></div>
+      <div class="row"><button class="tgl" id="admCpPrev">← Checkpoint zurück</button><button class="tgl" id="admCpNext">Checkpoint vor →</button></div>
+      <div class="lbl">Spieler</div>
+      <div id="admPlayers"></div>
+      <div class="tag" style="margin:4px 0">Eingesperrte Spieler sitzen 60 Sekunden in der Zelle (links hinten neben der Startstadt) oder bis du sie freilässt.</div>
+      <button class="btn red small" id="admLockBtn" style="margin-top:6px">🔒 Admin-Modus beenden</button>
+    </div>
+    <div id="admMsg"></div>
+    <button class="btn" id="admBack">← Zurück</button>
   </div>
 </div>
 
@@ -571,6 +613,7 @@ function commit(s, zone, R) {
   };
   if (s.mover) { o.mover = s.mover; o.baseX = s.x; o.baseZ = s.z; movers.push(o); }
   if (s.down) o.down = s.down;
+  if (s.sign) o.sign = true;
   if (s.crumble) { o.crumble = true; o.cState = 0; o.cT = 0; o.gone = false; crumbles.push(o); }
   if (s.spinner) { o.spinner = s.spinner; spinners.push(o); }
   objs.push(o); bucketAdd(o);
@@ -946,8 +989,19 @@ function generateDecor() {
   add(10140, 10260, () => geoMesh(sphereGeo, mat(0xeeeeee, { emissive: 0xcccccc, emissiveIntensity: 0.5 }), 60, 60, 60, 0, 10200, -200), { down: 700, up: 700 });
 }
 
+const JAIL = { x: -70, z: -70, half: 3.4, h: 4 };
+function buildJail() {
+  const k = { color: 0x6b7280, down: 900 }, H = JAIL.h, J = JAIL, w = 0.4, hh = J.half + w;
+  const ZR = () => 0.5;
+  commit(S(J.x, J.z - hh, hh, w, H, 'jail', H, { ...k, sign: true }), ZONES[0], ZR);
+  commit(S(J.x, J.z + hh, hh, w, H, 'jail', H, k), ZONES[0], ZR);
+  commit(S(J.x - hh, J.z, w, hh, H, 'jail', H, k), ZONES[0], ZR);
+  commit(S(J.x + hh, J.z, w, hh, H, 'jail', H, k), ZONES[0], ZR);
+  commit(S(J.x, J.z, hh, hh, H + 0.4, 'jail', 0.4, k), ZONES[0], ZR);
+}
 generateWorld();
 generateDecor();
+buildJail();
 
 /* ---------- Meshes bauen, wenn man in die Nähe kommt ---------- */
 function buildSolid(o) {
@@ -966,6 +1020,11 @@ function buildSolid(o) {
       g.add(boxMesh(w * 0.8, 0.08, d * 0.8, mat(0x7dff9b, { emissive: 0x2eff6b, emissiveIntensity: 1 }), 0, top + 0.04, 0));
       break;
     case 'ceil': g.add(boxMesh(w, h, d, mat(0x9b51e0))); break;
+    case 'jail': {
+      g.add(boxMesh(w, h, d, mat(0x6b7280, { transparent: true, opacity: 0.8 })));
+      if (o.sign) { const lbl = makeLabel('🔒 GEFÄNGNIS', { bg: 'rgba(120,20,20,.85)', height: 0.9 }); lbl.position.set(0, top + 1.2, 0); g.add(lbl); }
+      break;
+    }
     case 'mover':
       g.add(boxMesh(w, h, d, glowMat(0xff7f50, o.glow)));
       g.add(boxMesh(w * 0.6, 0.06, 0.2, mat(0xffffff), 0, top + 0.03, 0));
@@ -1386,6 +1445,8 @@ const WEIGT_LINES = {
   zone: ['Neue Zone: {zone}. Hier sind die Fehler teurer.', '{zone}! Hier oben lacht dich sogar der Wind aus.'],
   idle: ['Pause? Ich bezahle dich nicht fürs Rumstehen. Moment, ich bezahle dich gar nicht.', 'Hallo? Der Berg wird nicht kleiner, {name}.', 'Ich werde alt, während du überlegst.'],
   win: ['Du hast es wirklich geschafft?! Ich bin sprachlos. Das ist neu.'],
+  jailed: ['Eingesperrt! Endlich Ruhe vor dir.', 'Ab in die Zelle, {name}. Nachsitzen!', 'Hausarrest! Bring morgen eine Entschuldigung mit.'],
+  freed: ['Freigelassen. Wegen guter Führung. Ich übertreibe, ich weiß.'],
   mpJoin: ['Oh, Freunde! Jetzt hab ich mehr Leute zum Auslachen.'],
 };
 const weigtState = { last: new Map(), lastSay: -99, voice: false, hideT: null };
@@ -1471,6 +1532,7 @@ const P = {
   onGround: false, groundBox: null, ducking: false, climbing: false, hang: null, mantle: null, gliding: false,
   coyote: 0, jumpBuf: 0, dashTimer: 0, dashCd: 0, airDash: true, airPeak: 0, airTime: 0, hangCd: 0, wallCd: 0,
   dashDir: new THREE.Vector3(), facing: Math.PI, phase: 0, stamina: PHYS.staminaMax, lock: false, hint: '', idle: 0,
+  fly: false, jail: null,
 };
 let yaw = 0, pitch = 0.35, camDist = 7;
 let state = 'menu', paused = false, skinRot = 0, lastZone = 0;
@@ -1483,7 +1545,7 @@ function respawn() {
   P.vx = P.vy = P.vz = P.ex = P.ez = 0;
   P.dashTimer = 0; P.ducking = false; P.climbing = false; P.hang = null; P.mantle = null; P.gliding = false;
   P.groundBox = null; P.onGround = true; P.airDash = true; P.airPeak = P.pos.y; P.airTime = 0;
-  P.stamina = PHYS.staminaMax; P.lock = false; P.hangCd = 0; P.wallCd = 0;
+  P.stamina = PHYS.staminaMax; P.lock = false; P.hangCd = 0; P.wallCd = 0; P.fly = false; P.jail = null;
   lastZone = zoneIndexAt(P.pos.y);
   weigt.init = false;
 }
@@ -1499,7 +1561,8 @@ addEventListener('keydown', (e) => {
   if (e.repeat) return;
   if (e.code === 'Space') input.jumpPressed = true;
   if (e.code === 'KeyQ' || e.code === 'KeyE') input.dashPressed = true;
-  if (e.code === 'KeyR' && state === 'play') { respawn(); showToast('🚩 Checkpoint'); }
+  if (e.code === 'KeyR' && state === 'play' && !P.jail) { respawn(); showToast('🚩 Checkpoint'); }
+  if (e.code === 'KeyF' && state === 'play' && adm.on) setFly(!P.fly);
   if (e.code === 'Escape' || e.code === 'KeyP') {
     if (state === 'play') openMenu();
     else if (state === 'menu' && paused && $('#mpPanel').classList.contains('hidden')) startGame();
@@ -1515,6 +1578,7 @@ function readInput() {
     x, y,
     sprint: keys.ShiftLeft || keys.ShiftRight || touch.sprint || Math.hypot(touch.x, touch.y) > 0.92,
     duck: keys.KeyC || touch.duck,
+    jump: keys.Space || touch.jump,
   };
 }
 
@@ -1583,11 +1647,11 @@ document.querySelectorAll('.tb').forEach((b) => {
     e.preventDefault();
     if (a === 'sprint') { touch.sprint = !touch.sprint; b.classList.toggle('on', touch.sprint); return; }
     b.classList.add('on');
-    if (a === 'jump') input.jumpPressed = true;
+    if (a === 'jump') { input.jumpPressed = true; touch.jump = true; }
     if (a === 'dash') input.dashPressed = true;
     if (a === 'duck') touch.duck = true;
   }, { passive: false });
-  const up = (e) => { e.preventDefault(); if (a === 'sprint') return; b.classList.remove('on'); if (a === 'duck') touch.duck = false; };
+  const up = (e) => { e.preventDefault(); if (a === 'sprint') return; b.classList.remove('on'); if (a === 'duck') touch.duck = false; if (a === 'jump') touch.jump = false; };
   b.addEventListener('touchend', up, { passive: false });
   b.addEventListener('touchcancel', up, { passive: false });
 });
@@ -1740,6 +1804,7 @@ function post(dt) {
   if (P.onGround || P.climbing || P.hang || P.mantle || P.gliding) P.airPeak = P.pos.y;
   else P.airPeak = Math.max(P.airPeak, P.pos.y);
   const cp = checkpoints[curCp()];
+  if (adm.god && !P.jail && (P.airPeak - P.pos.y > FALL_LIMIT || P.pos.y < cp.maxY - 12)) { P.airPeak = P.pos.y; if (P.pos.y < cp.maxY - 12) { P.pos.set(cp.cx, cp.maxY, cp.cz); P.vx = P.vy = P.vz = 0; } }
   if (P.airPeak - P.pos.y > FALL_LIMIT || P.pos.y < cp.maxY - 12) {
     const lost = Math.max(0, P.airPeak - cp.maxY);
     save.falls++;
@@ -1795,6 +1860,20 @@ function update(dt) {
   const moving = mlen > 0.1;
   P.hint = '';
 
+  // ---- Admin: Fliegen ----
+  if (P.fly) {
+    input.dashPressed = false;
+    const sp = (inp.sprint ? 26 : 13) * (adm.speed ? 1.8 : 1);
+    P.vx = mx * sp; P.vz = mz * sp;
+    P.vy = ((inp.jump ? 1 : 0) - (inp.duck ? 1 : 0)) * sp;
+    P.pos.x += P.vx * dt; P.pos.y += P.vy * dt; P.pos.z += P.vz * dt;
+    P.onGround = false; P.groundBox = null; P.airPeak = P.pos.y; P.airTime = 0;
+    if (moving) P.facing = lerpAngle(P.facing, Math.atan2(mx, mz), Math.min(1, 12 * dt));
+    P.hint = '🕊️ Fliegen: Leertaste hoch · C runter · Shift schneller · F beenden';
+    post(dt);
+    return;
+  }
+
   // ---- Hochziehen läuft ----
   if (P.mantle) { input.dashPressed = false; stepMantle(dt); post(dt); return; }
 
@@ -1817,7 +1896,7 @@ function update(dt) {
   if (inp.duck && !P.climbing) P.ducking = true;
   else if (P.ducking && !hitSolid(P.pos.x, P.pos.y, P.pos.z, PHYS.height)) P.ducking = false;
   const h = P.ducking ? PHYS.duckHeight : PHYS.height;
-  const speed = P.ducking ? PHYS.duck : (inp.sprint ? PHYS.sprint : PHYS.walk);
+  const speed = (P.ducking ? PHYS.duck : (inp.sprint ? PHYS.sprint : PHYS.walk)) * (adm.speed ? 1.8 : 1);
 
   // ---- Dash ----
   P.dashCd -= dt;
@@ -1848,7 +1927,7 @@ function update(dt) {
   P.coyote = P.onGround ? 0.1 : P.coyote - dt;
   P.jumpBuf = pressed ? 0.12 : P.jumpBuf - dt;
   if (!used && P.jumpBuf > 0 && P.coyote > 0 && !P.climbing) {
-    P.vy = PHYS.jump; P.jumpBuf = 0; P.coyote = 0; used = true;
+    P.vy = PHYS.jump * (adm.jump ? 1.9 : 1); P.jumpBuf = 0; P.coyote = 0; used = true;
   } else if (!used && pressed && !P.onGround && !P.climbing) {
     const L = P.hangCd <= 0 ? findLedge() : null;
     if (L) { startHang(L); post(dt); return; }
@@ -1929,6 +2008,7 @@ function update(dt) {
   if (!P.climbing && P.onGround && !wasGround && P.vy === 0) P.wallCd = Math.min(P.wallCd, 0);
 
   spinnerHit();
+  if (P.jail) { P.dashTimer = 0; enforceJail(dt); }
 
   if (moving && P.dashTimer <= 0) P.facing = lerpAngle(P.facing, Math.atan2(mx, mz), Math.min(1, 12 * dt));
   if (P.dashTimer > 0) P.facing = Math.atan2(P.dashDir.x, P.dashDir.z);
@@ -2007,6 +2087,132 @@ function updateSky() {
 }
 
 /* =====================================================================
+   ADMIN-MODUS (Passwort) – Fliegen, Gefängnis, Teleport …
+   ===================================================================== */
+const ADMIN_HASH = 1941396164; // Prüfsumme des Passworts (das Passwort selbst steht nicht im Code)
+function fnv(str) { let h = 0x811c9dc5; for (const b of new TextEncoder().encode(str)) { h ^= b; h = Math.imul(h, 0x01000193) >>> 0; } return h >>> 0; }
+const adm = { on: false, god: false, speed: false, jump: false };
+function adminUnlock(pw) { if (fnv(String(pw)) === ADMIN_HASH) { adm.on = true; return true; } return false; }
+function adminLock() { adm.on = adm.god = adm.speed = adm.jump = false; setFly(false); }
+function setFly(on) {
+  if (!adm.on || P.jail) on = false;
+  if (P.fly && !on) { // beim Landen nicht in einer Plattform stecken bleiben
+    let n = 0; while (hitSolid(P.pos.x, P.pos.y, P.pos.z, PHYS.height) && n++ < 80) P.pos.y += 0.5;
+    P.vy = 0; P.airPeak = P.pos.y;
+  }
+  P.fly = on;
+  if (on) { P.hang = null; P.climbing = false; P.gliding = false; P.vx = P.vy = P.vz = 0; }
+  if ($('#admFly')) $('#admFly').classList.toggle('on', P.fly);
+}
+function teleportTo(x, y, z) {
+  P.pos.set(x, y, z); P.vx = P.vy = P.vz = P.ex = P.ez = 0; P.airPeak = y; P.hang = null; P.mantle = null; P.climbing = false; P.gliding = false;
+  camTarget.set(x, y + 1.4, z); weigt.init = false;
+}
+function applyJail(on, by) {
+  if (on) {
+    setFly(false);
+    P.jail = { t: 60 };
+    teleportTo(JAIL.x, 0, JAIL.z); P.onGround = true; P.groundBox = null;
+    showToast('🔒 Eingesperrt!' + (by ? ' (von ' + by + ')' : ''), 2500);
+    weigtKey('jailed', {}, { force: true });
+  } else if (P.jail) {
+    P.jail = null; respawn();
+    showToast('🔓 Du bist frei!', 2000);
+    weigtKey('freed', {}, { force: true });
+  }
+}
+function enforceJail(dt) {
+  const J = JAIL, m = J.half - R - 0.02;
+  P.pos.x = clamp(P.pos.x, J.x - m, J.x + m); P.pos.z = clamp(P.pos.z, J.z - m, J.z + m);
+  if (P.pos.y > 0.01 && P.onGround) P.pos.y = 0;
+  if (P.pos.y > 2.0) { P.pos.y = 2.0; P.vy = Math.min(P.vy, 0); }
+  P.jail.t -= dt;
+  P.hint = '🔒 Eingesperrt – noch ' + Math.ceil(P.jail.t) + ' s';
+  if (P.jail.t <= 0) applyJail(false);
+}
+// Befehl ausführen (Host entscheidet; Clients schicken ihn an den Host)
+function adminCmd(c) {
+  if (!adm.on) return;
+  const me = skin.name;
+  if (!mp.active || mp.host) hostAdmin(c, me);
+  else sendHost({ t: 'adm', k: ADMIN_HASH, c, by: me });
+}
+function hostAdmin(c, by) {
+  if (!c || typeof c !== 'object') return;
+  if (c.cmd === 'jail' || c.cmd === 'free') {
+    const on = c.cmd === 'jail', pid = String(c.pid || '');
+    if (mp.active) broadcast({ t: 'jail', pid, on, by });
+    if (!mp.active || pid === mp.myId) applyJail(on, by);
+  } else if (c.cmd === 'bring') {
+    const pid = String(c.pid || '');
+    if (finite(c.x, c.y, c.z) && mp.active) { broadcast({ t: 'tp', pid, x: c.x, y: c.y, z: c.z }); if (pid === mp.myId) teleportTo(c.x, c.y, c.z); }
+  }
+}
+function admMsg(t) { $('#admMsg').textContent = t || ''; }
+function refreshAdmin() {
+  $('#admLock').classList.toggle('hidden', adm.on);
+  $('#admMain').classList.toggle('hidden', !adm.on);
+  if (!adm.on) return;
+  $('#admFly').classList.toggle('on', P.fly);
+  $('#admGod').classList.toggle('on', adm.god);
+  $('#admSpeed').classList.toggle('on', adm.speed);
+  $('#admJump').classList.toggle('on', adm.jump);
+  const box = $('#admPlayers'); box.textContent = '';
+  const ids = mp.active ? mp.order.slice() : ['__me'];
+  for (const id of ids) {
+    const me = id === mp.myId || id === '__me', r = mp.remotes.get(id);
+    if (!me && !r) continue;
+    const row = document.createElement('div'); row.className = 'arow';
+    const nm = document.createElement('span'); nm.textContent = (me ? skin.name + ' (du)' : r.skin.name);
+    const btns = document.createElement('span');
+    const mk = (label, cls, fn) => { const b = document.createElement('button'); b.textContent = label; if (cls) b.className = cls; b.onclick = fn; btns.appendChild(b); btns.appendChild(document.createTextNode(' ')); };
+    const pid = me ? (mp.active ? mp.myId : '__me') : id;
+    mk('🔒 einsperren', 'red', () => adminCmd({ cmd: 'jail', pid }));
+    mk('🔓 frei', '', () => adminCmd({ cmd: 'free', pid }));
+    if (!me) mk('📍 zu mir', '', () => adminCmd({ cmd: 'bring', pid, x: P.pos.x + 1.5, y: P.pos.y, z: P.pos.z }));
+    row.append(nm, btns); box.appendChild(row);
+  }
+}
+let admTimer = null;
+function openAdmin() {
+  $('#menu').classList.add('hidden'); $('#adminPanel').classList.remove('hidden');
+  admMsg(''); refreshAdmin();
+  clearInterval(admTimer); admTimer = setInterval(refreshAdmin, 1500);
+}
+function closeAdmin() {
+  clearInterval(admTimer);
+  $('#adminPanel').classList.add('hidden'); $('#menu').classList.remove('hidden');
+}
+$('#adminBtn').onclick = openAdmin;
+$('#admBack').onclick = closeAdmin;
+$('#admUnlock').onclick = () => {
+  if (adminUnlock($('#admPw').value)) { $('#admPw').value = ''; admMsg(''); refreshAdmin(); }
+  else admMsg('Falsches Passwort.');
+};
+$('#admPw').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#admUnlock').onclick(); });
+$('#admLockBtn').onclick = () => { adminLock(); refreshAdmin(); };
+$('#admFly').onclick = () => { setFly(!P.fly); if (P.fly) showToast('🕊️ Fliegen an – Leertaste hoch, C runter'); refreshAdmin(); };
+$('#admGod').onclick = () => { adm.god = !adm.god; refreshAdmin(); };
+$('#admSpeed').onclick = () => { adm.speed = !adm.speed; refreshAdmin(); };
+$('#admJump').onclick = () => { adm.jump = !adm.jump; refreshAdmin(); };
+$('#admTpGo').onclick = () => {
+  const h = parseFloat($('#admTpH').value);
+  if (!isFinite(h) || h < 0 || h > GOAL_HEIGHT) return admMsg('Bitte eine Höhe zwischen 0 und ' + GOAL_HEIGHT + ' m eingeben.');
+  let best = checkpoints[0];
+  for (const c of checkpoints) if (c.maxY <= h + 0.01) best = c;
+  if (P.jail) return admMsg('Du bist eingesperrt.');
+  teleportTo(best.cx, best.maxY, best.cz); admMsg('Teleportiert zum Checkpoint auf ' + Math.floor(best.maxY) + ' m (nächster unter deiner Höhe).');
+};
+const cpStep = (d) => {
+  if (P.jail) return admMsg('Du bist eingesperrt.');
+  let i = 0; for (let k = 0; k < checkpoints.length; k++) if (checkpoints[k].maxY <= P.pos.y + 1) i = k;
+  i = clamp(i + d, 0, checkpoints.length - 1); const c = checkpoints[i];
+  teleportTo(c.cx, c.maxY, c.cz); admMsg('Checkpoint auf ' + Math.floor(c.maxY) + ' m.');
+};
+$('#admCpPrev').onclick = () => cpStep(-1);
+$('#admCpNext').onclick = () => cpStep(1);
+
+/* =====================================================================
    MEHRSPIELER (Peer-to-Peer über PeerJS – ein Spieler ist der "Host")
    ===================================================================== */
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -2066,6 +2272,7 @@ function mpLeave(msg, isErr = false) {
   for (const r of mp.remotes.values()) r.rig.dispose();
   mp.remotes.clear(); mp.conns.clear(); mp.hostConn = null;
   Object.assign(mp, { active: false, host: false, order: [], teamCp: 0, code: '', myId: '', hostId: '' });
+  if (P.jail) P.jail = null;
   if (was && mp.soloSave) {
     save = mp.soloSave; mp.soloSave = null;
     applySaveToWorld(); respawn(); updateVisibility(P.pos.y);
@@ -2151,6 +2358,8 @@ function hostRecv(conn, d) {
     applyRemoteState(pid, d);
     broadcast({ t: 'st', p: pid, x: d.x, y: d.y, z: d.z, f: d.f, fl: d.fl, cp: d.cp, mh: d.mh }, pid);
     if (finite(d.cp) && d.cp > mp.teamCp && d.cp < checkpoints.length) { mp.teamCp = d.cp | 0; broadcast({ t: 'tc', cp: mp.teamCp }); }
+  } else if (d.t === 'adm') {
+    if (d.k === ADMIN_HASH && d.c && typeof d.c === 'object') hostAdmin(d.c, String(d.by || '').slice(0, 16));
   } else if (d.t === 'skin') {
     const sk = sanitizeSkin(d.skin);
     addRemote(pid, sk);
@@ -2186,6 +2395,8 @@ function clientRecv(d) {
     case 'cfg': mp.chain = !!d.chain; if (d.max) mp.max = d.max | 0; updateRoomUI(); break;
     case 'tc': if (finite(d.cp) && d.cp > mp.teamCp) mp.teamCp = d.cp | 0; break;
     case 'tm': if (finite(d.w)) worldTime += (d.w + 0.04 - worldTime) * 0.5; break;
+    case 'jail': if (String(d.pid) === mp.myId) applyJail(!!d.on, String(d.by || '').slice(0, 16)); break;
+    case 'tp': if (String(d.pid) === mp.myId && finite(d.x, d.y, d.z)) teleportTo(d.x, d.y, d.z); break;
     case 'full': mpFail('Der Raum ist voll (max. ' + mp.max + ' Spieler).'); break;
   }
 }
