@@ -170,6 +170,7 @@
     <div class="height" id="hHeight">0 m</div>
     <div class="pill" id="hZone">🏙️ Stadt</div>
     <div class="pill" id="hDash">⚡ Dash</div>
+    <div class="pill" id="hWeapon" style="display:none;pointer-events:auto;cursor:pointer"></div>
     <div id="stam"><div id="stamFill"></div></div>
     <div id="plist"></div>
   </div>
@@ -195,7 +196,8 @@
     <p class="tag">Klettere 10.000 Meter hoch in den Himmel!</p>
     <div class="info" id="progressInfo"></div>
     <button class="btn" id="playBtn">▶ Starten</button>
-    <button class="btn blue" id="mpBtn">👥 Mit Freunden spielen</button>
+    <button class="btn" id="quickBtn" style="display:none">🌍 Gemeinsame Runde</button>
+    <button class="btn blue" id="mpBtn" style="display:none">👥 Mit Freunden spielen</button>
     <button class="btn blue" id="skinBtn">🎨 Skin ändern</button>
     <button class="btn blue small" id="voiceBtn">🔇 Herr Weigt spricht: AUS</button>
     <button class="btn blue small" id="adminBtn">🔑 Admin</button>
@@ -231,6 +233,9 @@
     <h2 style="color:#2f80ed">👥 Mit Freunden spielen</h2>
     <div id="mpStatus" class="tag">Spiele mit Freunden – auf Wunsch sogar mit Kette aneinander!</div>
     <div id="mpIdle">
+      <button class="btn" id="mpQuick">🌍 Gemeinsame Runde beitreten (alle zusammen)</button>
+      <label class="chk" style="display:none"><input type="checkbox" id="mpAuto" checked> Beim Start automatisch beitreten</label>
+      <p class="tag">oder einen privaten Raum nur für deine Freunde:</p>
       <label class="chk"><input type="checkbox" id="mpChainNew" checked> ⛓️ Chained Together (Kette)</label>
       <label class="chk">Max. Spieler: <select id="mpMaxNew"><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option><option>8</option></select></label>
       <button class="btn" id="mpCreate">➕ Raum erstellen</button>
@@ -269,11 +274,20 @@
         <button class="tgl" id="admJump">🦘 Superhüpfer</button>
       </div>
       <div class="tag" style="margin:2px 0">Fliegen: Leertaste = hoch, C = runter, Shift = schneller</div>
+      <div class="lbl">Waffen</div>
+      <div class="row">
+        <button class="tgl" data-w="0">✋ Keine</button>
+        <button class="tgl" data-w="1">👊 Faust (1)</button>
+        <button class="tgl" data-w="2">🔫 AK-47 (2)</button>
+      </div>
+      <div class="tag" style="margin:2px 0">Linksklick oder V = zuschlagen bzw. schießen (AK-47: Taste gedrückt halten = Dauerfeuer) · Handy: Knopf „ANGRIFF“. Die Faust schubst, die AK-47 trifft aus der Ferne und drängt Leute von der Plattform – ohne Schaden, nur Rückstoß. Auch Herr Weigt kann was abbekommen …</div>
       <div class="lbl">Teleport</div>
       <div class="row"><input type="number" id="admTpH" placeholder="Höhe in m (z. B. 5000)"><button class="btn blue small" id="admTpGo" style="width:auto;margin:0">Los</button></div>
       <div class="row"><button class="tgl" id="admCpPrev">← Checkpoint zurück</button><button class="tgl" id="admCpNext">Checkpoint vor →</button></div>
       <div class="lbl">Spieler</div>
+      <div id="admInfo" class="tag" style="margin:2px 0 6px"></div>
       <div id="admPlayers"></div>
+      <button class="btn red small" id="admJailAll" style="margin-top:4px">🔒 Alle anderen einsperren</button>
       <div class="tag" style="margin:4px 0">Eingesperrte Spieler sitzen 60 Sekunden in der Zelle (links hinten neben der Startstadt) oder bis du sie freilässt.</div>
       <button class="btn red small" id="admLockBtn" style="margin-top:6px">🔒 Admin-Modus beenden</button>
     </div>
@@ -329,6 +343,7 @@
     <div class="tb" data-act="dash">DASH</div>
     <div class="tb" data-act="duck">DUCKEN</div>
     <div class="tb" data-act="jump">SPRUNG<br>GREIFEN</div>
+    <div class="tb" data-act="attack" id="atkBtn" style="display:none">ANGRIFF</div>
   </div>
 </div>
 
@@ -1121,6 +1136,10 @@ function limb(w, h, d, material, x, y) {
   return pivot;
 }
 
+const WMAT = {
+  glove: mat(0xd32f2f), wood: mat(0x8d6e63), steel: mat(0x9aa0a6), dark: mat(0x333a40),
+  cyan: mat(0x4dd0e1, { emissive: 0x4dd0e1, emissiveIntensity: 0.9 }),
+};
 function makeRig(sk) {
   const skinM = new THREE.MeshStandardMaterial({ roughness: 0.6 });
   const shirtM = new THREE.MeshStandardMaterial({ roughness: 0.6 });
@@ -1145,6 +1164,8 @@ function makeRig(sk) {
   const armR = limb(0.3, 0.78, 0.3, skinM, 0.56, 1.58);
   const sleeveL = part(0.32, 0.3, 0.32, shirtM); sleeveL.position.y = -0.14; armL.add(sleeveL);
   const sleeveR = part(0.32, 0.3, 0.32, shirtM); sleeveR.position.y = -0.14; armR.add(sleeveR);
+  const weaponG = new THREE.Group(); weaponG.position.y = -0.78; armR.add(weaponG);
+  let weaponId = 0;
   const headGroup = new THREE.Group(); headGroup.position.y = 1.88;
   const headMesh = new THREE.Mesh(unitBox, [skinM, skinM, skinM, skinM, faceM, skinM]);
   headMesh.scale.setScalar(0.55); headMesh.castShadow = true;
@@ -1222,6 +1243,21 @@ function makeRig(sk) {
     }
   }
 
+  rig.setWeapon = (w) => {
+    w |= 0; if (w === weaponId) return;
+    weaponId = w;
+    while (weaponG.children.length) weaponG.remove(weaponG.children[0]);
+    const add = (ww, hh, dd, x, y, z, m) => { const p = part(ww, hh, dd, m); p.position.set(x, y, z); weaponG.add(p); };
+    if (w === 1) add(0.46, 0.42, 0.46, 0, -0.2, 0, WMAT.glove);
+    else if (w === 2) { // AK-47: Schaft, Gehäuse, Handschutz, Lauf, Magazin, Visier
+      add(0.1, 0.42, 0.15, 0, 0.12, 0, WMAT.wood);
+      add(0.1, 0.55, 0.13, 0, -0.36, 0, WMAT.dark);
+      add(0.11, 0.34, 0.14, 0, -0.78, 0, WMAT.wood);
+      add(0.045, 0.5, 0.045, 0, -1.2, 0.01, WMAT.dark);
+      add(0.07, 0.3, 0.1, 0, -0.5, -0.17, WMAT.dark);
+      add(0.03, 0.05, 0.07, 0, -0.98, 0.1, WMAT.dark);
+    }
+  };
   rig.setSkin = (s) => {
     rig.skin = s;
     skinM.color.set(s.skin); shirtM.color.set(s.shirt); pantsM.color.set(s.pants); hairM.color.set(s.hairColor);
@@ -1245,6 +1281,10 @@ function makeRig(sk) {
     else if (st.air) { lL = -0.5; lR = 0.3; aL = -2.4; aR = -2.4; }
     else if (st.wave) { const w = Math.sin(t * 3); lL = lR = 0; aL = 0.1; aR = -2.6 + w * 0.4; }
     else { const s = Math.sin(phase) * Math.min(1, st.speed / 6) * 0.9; lL = s; lR = -s; aL = -s; aR = s; }
+    if (st.weapon && !st.hang && !st.glide && !st.climb) {
+      if (st.weapon === 2) { aR = -1.45 + (st.punch ? 0.12 : 0); aL = -1.2; }
+      else aR = st.punch ? -2.2 : -0.9;
+    }
     const k = Math.min(1, 20 * dt);
     legL.rotation.x += (lL - legL.rotation.x) * k;
     legR.rotation.x += (lR - legR.rotation.x) * k;
@@ -1267,9 +1307,9 @@ function makeRig(sk) {
 }
 const rig = makeRig(skin);
 
-const F_AIR = 1, F_CLIMB = 2, F_HANG = 4, F_GLIDE = 8, F_DUCK = 16, F_DASH = 32;
-function flagsToState(fl, speed) {
-  return { speed, air: !!(fl & F_AIR), climb: !!(fl & F_CLIMB), hang: !!(fl & F_HANG), glide: !!(fl & F_GLIDE), duck: !!(fl & F_DUCK), dash: !!(fl & F_DASH), wave: false };
+const F_AIR = 1, F_CLIMB = 2, F_HANG = 4, F_GLIDE = 8, F_DUCK = 16, F_DASH = 32, F_PUNCH = 64;
+function flagsToState(fl, speed, wp) {
+  return { speed, air: !!(fl & F_AIR), climb: !!(fl & F_CLIMB), hang: !!(fl & F_HANG), glide: !!(fl & F_GLIDE), duck: !!(fl & F_DUCK), dash: !!(fl & F_DASH), punch: !!(fl & F_PUNCH), weapon: wp | 0, wave: false };
 }
 
 /* =====================================================================
@@ -1345,7 +1385,7 @@ const weigt = (() => {
   body.scale.setScalar(0.62);
   g.position.set(0, 0, 0);
   scene.add(g);
-  const w = { g, prop: new THREE.Group(), armL, armR, head, legL, legR, speakT: 0, init: false, tag: null };
+  const w = { g, prop: new THREE.Group(), armL, armR, head, legL, legR, speakT: 0, init: false, tag: null, kv: { x: 0, y: 0, z: 0 }, kickT: 0 };
 
   w.apply = (c) => {
     const o = WEIGT_OUTFITS[c.outfit] || WEIGT_OUTFITS.lehrer;
@@ -1447,6 +1487,8 @@ const WEIGT_LINES = {
   win: ['Du hast es wirklich geschafft?! Ich bin sprachlos. Das ist neu.'],
   jailed: ['Eingesperrt! Endlich Ruhe vor dir.', 'Ab in die Zelle, {name}. Nachsitzen!', 'Hausarrest! Bring morgen eine Entschuldigung mit.'],
   freed: ['Freigelassen. Wegen guter Führung. Ich übertreibe, ich weiß.'],
+  knocked: ['{by} hat dich weggeschubst! Wehr dich! ...Oder fall einfach, das kannst du ja.', 'Weggefegt! Das nennt man „unsanfte Landung“.', 'Ich hab nichts gesehen. Ich hab nur gelacht.'],
+  kicked: ['AUA! Das kommt ins Klassenbuch!', 'Gewalt ist keine Lösung! ...Okay, doch, aber nicht gegen mich.', 'Ich rufe jetzt den Direktor!'],
   mpJoin: ['Oh, Freunde! Jetzt hab ich mehr Leute zum Auslachen.'],
 };
 const weigtState = { last: new Map(), lastSay: -99, voice: false, hideT: null };
@@ -1509,9 +1551,17 @@ function updateWeigt(dt) {
   const inSkin = state === 'skin';
   const tx = inSkin ? P.pos.x + 1.7 : P.pos.x - rx * 1.9 - fx * 0.2, tz = inSkin ? P.pos.z + 0.6 : P.pos.z - rz * 1.9 - fz * 0.2;
   const ty = P.pos.y + 0.8 + Math.sin(worldTime * 2.2) * 0.12;
-  if (!w.init || g.position.distanceTo(P.pos) > 30) { g.position.set(tx, ty, tz); w.init = true; }
-  const k = 1 - Math.exp(-4.5 * dt);
-  g.position.x += (tx - g.position.x) * k; g.position.z += (tz - g.position.z) * k; g.position.y += (ty - g.position.y) * (1 - Math.exp(-6 * dt));
+  if (!w.init || (w.kickT <= 0 && g.position.distanceTo(P.pos) > 30)) { g.position.set(tx, ty, tz); w.init = true; }
+  if (w.kickT > 0) { // wurde weggehauen
+    w.kickT -= dt;
+    g.position.x += w.kv.x * dt; g.position.y += w.kv.y * dt; g.position.z += w.kv.z * dt;
+    const d = Math.exp(-1.6 * dt); w.kv.x *= d; w.kv.z *= d; w.kv.y = w.kv.y * d - 6 * dt;
+    g.rotation.z += dt * 9;
+  } else {
+    g.rotation.z *= Math.exp(-8 * dt);
+    const k = 1 - Math.exp(-4.5 * dt);
+    g.position.x += (tx - g.position.x) * k; g.position.z += (tz - g.position.z) * k; g.position.y += (ty - g.position.y) * (1 - Math.exp(-6 * dt));
+  }
   const lx = inSkin ? camera.position.x : P.pos.x, lz = inSkin ? camera.position.z : P.pos.z;
   g.rotation.y = lerpAngle(g.rotation.y, Math.atan2(lx - g.position.x, lz - g.position.z), Math.min(1, 6 * dt));
   w.prop.rotation.y += dt * 22;
@@ -1532,7 +1582,7 @@ const P = {
   onGround: false, groundBox: null, ducking: false, climbing: false, hang: null, mantle: null, gliding: false,
   coyote: 0, jumpBuf: 0, dashTimer: 0, dashCd: 0, airDash: true, airPeak: 0, airTime: 0, hangCd: 0, wallCd: 0,
   dashDir: new THREE.Vector3(), facing: Math.PI, phase: 0, stamina: PHYS.staminaMax, lock: false, hint: '', idle: 0,
-  fly: false, jail: null,
+  fly: false, jail: null, weapon: 0, atkT: 0, atkCd: 0, kx: 0, kz: 0,
 };
 let yaw = 0, pitch = 0.35, camDist = 7;
 let state = 'menu', paused = false, skinRot = 0, lastZone = 0;
@@ -1542,7 +1592,7 @@ function respawn() {
   save.cp = curCp();
   const cp = checkpoints[save.cp];
   P.pos.set(cp.cx, cp.maxY, cp.cz);
-  P.vx = P.vy = P.vz = P.ex = P.ez = 0;
+  P.vx = P.vy = P.vz = P.ex = P.ez = P.kx = P.kz = 0;
   P.dashTimer = 0; P.ducking = false; P.climbing = false; P.hang = null; P.mantle = null; P.gliding = false;
   P.groundBox = null; P.onGround = true; P.airDash = true; P.airPeak = P.pos.y; P.airTime = 0;
   P.stamina = PHYS.staminaMax; P.lock = false; P.hangCd = 0; P.wallCd = 0; P.fly = false; P.jail = null;
@@ -1551,7 +1601,7 @@ function respawn() {
 }
 
 const keys = {};
-const input = { jumpPressed: false, dashPressed: false };
+const input = { jumpPressed: false, dashPressed: false, attackPressed: false, attackHeld: false };
 const touch = { x: 0, y: 0, sprint: false, duck: false, jump: false };
 
 addEventListener('keydown', (e) => {
@@ -1563,13 +1613,19 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyQ' || e.code === 'KeyE') input.dashPressed = true;
   if (e.code === 'KeyR' && state === 'play' && !P.jail) { respawn(); showToast('🚩 Checkpoint'); }
   if (e.code === 'KeyF' && state === 'play' && adm.on) setFly(!P.fly);
+  if (state === 'play' && adm.on) {
+    if (e.code === 'Digit0') selectWeapon(0);
+    if (e.code === 'Digit1') selectWeapon(1);
+    if (e.code === 'Digit2') selectWeapon(2);
+    if (e.code === 'KeyV') { input.attackPressed = true; input.attackHeld = true; }
+  }
   if (e.code === 'Escape' || e.code === 'KeyP') {
     if (state === 'play') openMenu();
     else if (state === 'menu' && paused && $('#mpPanel').classList.contains('hidden')) startGame();
   }
 });
-addEventListener('keyup', (e) => { keys[e.code] = false; });
-addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+addEventListener('keyup', (e) => { keys[e.code] = false; if (e.code === 'KeyV') input.attackHeld = false; });
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; input.attackHeld = false; });
 
 function readInput() {
   const x = clamp((keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + touch.x, -1, 1);
@@ -1592,6 +1648,8 @@ cv.addEventListener('click', () => {
 document.addEventListener('pointerlockchange', () => {
   if (!document.pointerLockElement && state === 'play') openMenu();
 });
+addEventListener('mousedown', (e) => { if (e.button === 0 && state === 'play' && document.pointerLockElement === cv) { input.attackPressed = true; input.attackHeld = true; } });
+addEventListener('mouseup', (e) => { if (e.button === 0) input.attackHeld = false; });
 addEventListener('mousemove', (e) => {
   const locked = document.pointerLockElement === cv;
   const drag = (e.buttons & 1) && e.target === cv;
@@ -1649,9 +1707,10 @@ document.querySelectorAll('.tb').forEach((b) => {
     b.classList.add('on');
     if (a === 'jump') { input.jumpPressed = true; touch.jump = true; }
     if (a === 'dash') input.dashPressed = true;
+    if (a === 'attack') { input.attackPressed = true; input.attackHeld = true; }
     if (a === 'duck') touch.duck = true;
   }, { passive: false });
-  const up = (e) => { e.preventDefault(); if (a === 'sprint') return; b.classList.remove('on'); if (a === 'duck') touch.duck = false; if (a === 'jump') touch.jump = false; };
+  const up = (e) => { e.preventDefault(); if (a === 'sprint') return; b.classList.remove('on'); if (a === 'duck') touch.duck = false; if (a === 'jump') touch.jump = false; if (a === 'attack') input.attackHeld = false; };
   b.addEventListener('touchend', up, { passive: false });
   b.addEventListener('touchcancel', up, { passive: false });
 });
@@ -1705,7 +1764,7 @@ function startHang(L) {
   const h = PHYS.height, b = L.b;
   P.pos.set(L.nx - L.dx * (R + 0.03), b.maxY - h * 0.92, L.nz - L.dz * (R + 0.03));
   P.hang = { b, ox: P.pos.x - b.cx, oz: P.pos.z - b.cz, nx: L.nx, nz: L.nz, dx: L.dx, dz: L.dz, t: 0 };
-  P.vx = P.vy = P.vz = P.ex = P.ez = 0;
+  P.vx = P.vy = P.vz = P.ex = P.ez = P.kx = P.kz = 0;
   P.gliding = false; P.climbing = false; P.dashTimer = 0; P.airPeak = P.pos.y; P.jumpBuf = 0; P.coyote = 0;
   P.facing = Math.atan2(L.dx, L.dz);
   weigtKey('rescue');
@@ -1741,6 +1800,14 @@ function updateMovers() {
     m.minX += dx; m.maxX += dx; m.minZ += dz; m.maxZ += dz;
     if (state === 'play' && P.onGround && P.groundBox === m) { P.pos.x += dx; P.pos.z += dz; }
     if (m.mesh) { m.mesh.position.x = nx; m.mesh.position.z = nz; }
+  }
+}
+function crumbleStart(o, local) {
+  if (!o || o.cState !== 0) return;
+  o.cState = 1; o.cT = 0;
+  if (local && mp.active) {
+    const i = crumbles.indexOf(o);
+    if (i >= 0) { if (mp.host) broadcast({ t: 'cr', i }); else sendHost({ t: 'cr', i }); }
   }
 }
 function updateCrumbles(dt) {
@@ -1815,7 +1882,7 @@ function post(dt) {
     return;
   }
   const gb = P.groundBox;
-  if (gb && gb.crumble && gb.cState === 0) { gb.cState = 1; gb.cT = 0; }
+  if (gb && gb.crumble && gb.cState === 0) crumbleStart(gb, true);
   if (gb && gb.kind === 'cp' && gb.cpIndex > save.cp) {
     save.cp = gb.cpIndex;
     if (gb.flag) gb.flag.material = mat(0x2ecc71);
@@ -1852,6 +1919,10 @@ function update(dt) {
   const grav = P.pos.y > SPACE_FROM ? PHYS.spaceGravity : PHYS.gravity;
   const pressed = input.jumpPressed;
   input.jumpPressed = false;
+  P.atkT -= dt; P.atkCd -= dt;
+  const wAuto = P.weapon && WEAPONS[P.weapon].auto;
+  if (input.attackPressed || (input.attackHeld && wAuto)) { input.attackPressed = false; if (adm.on && P.weapon && !P.jail && P.atkCd <= 0) doAttack(); }
+  if (tracerT > 0) { tracerT -= dt; if (tracerT <= 0) tracer.visible = false; }
 
   const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
   let mx = rx * inp.x + fx * inp.y, mz = rz * inp.x + fz * inp.y;
@@ -1914,7 +1985,7 @@ function update(dt) {
   let used = false;
   if (!P.climbing) {
     if (pressed && wallB && P.wallCd <= 0 && P.dashTimer <= 0 && !P.ducking && (inp.y > 0.3 || !P.onGround)) {
-      P.climbing = true; P.gliding = false; used = true; P.jumpBuf = 0; P.vy = 0;
+      P.climbing = true; P.gliding = false; used = true; P.jumpBuf = 0; P.vy = 0; P.kx = P.kz = 0;
     }
   } else if (pressed) {
     // von der Wand abspringen
@@ -1991,10 +2062,10 @@ function update(dt) {
     }
     P.vy = Math.max(P.vy, -45);
     let b;
-    P.pos.x += (P.vx + P.ex) * sdt;
-    if ((b = hitSolid(P.pos.x, P.pos.y, P.pos.z, h))) { P.pos.x = (P.vx + P.ex) > 0 ? b.minX - R - 0.001 : b.maxX + R + 0.001; P.vx = 0; P.ex = 0; }
-    P.pos.z += (P.vz + P.ez) * sdt;
-    if ((b = hitSolid(P.pos.x, P.pos.y, P.pos.z, h))) { P.pos.z = (P.vz + P.ez) > 0 ? b.minZ - R - 0.001 : b.maxZ + R + 0.001; P.vz = 0; P.ez = 0; }
+    P.pos.x += (P.vx + P.ex + P.kx) * sdt;
+    if ((b = hitSolid(P.pos.x, P.pos.y, P.pos.z, h))) { P.pos.x = (P.vx + P.ex + P.kx) > 0 ? b.minX - R - 0.001 : b.maxX + R + 0.001; P.vx = 0; P.ex = 0; P.kx = 0; }
+    P.pos.z += (P.vz + P.ez + P.kz) * sdt;
+    if ((b = hitSolid(P.pos.x, P.pos.y, P.pos.z, h))) { P.pos.z = (P.vz + P.ez + P.kz) > 0 ? b.minZ - R - 0.001 : b.maxZ + R + 0.001; P.vz = 0; P.ez = 0; P.kz = 0; }
     P.pos.y += P.vy * sdt;
     if ((b = hitSolid(P.pos.x, P.pos.y, P.pos.z, h))) {
       if (P.vy <= 0) {
@@ -2005,6 +2076,7 @@ function update(dt) {
     }
   }
   if (P.onGround || P.climbing) P.airTime = 0; else P.airTime += dt;
+  { const kd = Math.exp(-(P.onGround ? 5 : 1.6) * dt); P.kx *= kd; P.kz *= kd; if (Math.abs(P.kx) + Math.abs(P.kz) < 0.05) P.kx = P.kz = 0; }
   if (!P.climbing && P.onGround && !wasGround && P.vy === 0) P.wallCd = Math.min(P.wallCd, 0);
 
   spinnerHit();
@@ -2033,15 +2105,17 @@ function localRigState() {
     hang: !wave && !!P.hang,
     glide: !wave && P.gliding,
     duck: P.ducking, dash: P.dashTimer > 0, wave,
+    weapon: adm.on ? P.weapon : 0, punch: P.atkT > 0,
   };
 }
 function localFlags() {
   const s = localRigState();
-  return (s.air ? F_AIR : 0) | (s.climb ? F_CLIMB : 0) | (s.hang ? F_HANG : 0) | (s.glide ? F_GLIDE : 0) | (s.duck ? F_DUCK : 0) | (s.dash ? F_DASH : 0);
+  return (s.air ? F_AIR : 0) | (s.climb ? F_CLIMB : 0) | (s.hang ? F_HANG : 0) | (s.glide ? F_GLIDE : 0) | (s.duck ? F_DUCK : 0) | (s.dash ? F_DASH : 0) | (s.punch ? F_PUNCH : 0);
 }
 function animateLocal(dt) {
   rig.group.position.copy(P.pos);
   rig.group.rotation.y = state === 'skin' ? skinRot : P.facing;
+  rig.setWeapon(adm.on ? P.weapon : 0);
   rig.animate(dt, localRigState());
 }
 
@@ -2089,11 +2163,12 @@ function updateSky() {
 /* =====================================================================
    ADMIN-MODUS (Passwort) – Fliegen, Gefängnis, Teleport …
    ===================================================================== */
+const VERSION = 'admin-2'; // wird mit den Mitspielern verglichen
 const ADMIN_HASH = 1941396164; // Prüfsumme des Passworts (das Passwort selbst steht nicht im Code)
 function fnv(str) { let h = 0x811c9dc5; for (const b of new TextEncoder().encode(str)) { h ^= b; h = Math.imul(h, 0x01000193) >>> 0; } return h >>> 0; }
 const adm = { on: false, god: false, speed: false, jump: false };
 function adminUnlock(pw) { if (fnv(String(pw)) === ADMIN_HASH) { adm.on = true; return true; } return false; }
-function adminLock() { adm.on = adm.god = adm.speed = adm.jump = false; setFly(false); }
+function adminLock() { adm.on = adm.god = adm.speed = adm.jump = false; P.weapon = 0; setFly(false); }
 function setFly(on) {
   if (!adm.on || P.jail) on = false;
   if (P.fly && !on) { // beim Landen nicht in einer Plattform stecken bleiben
@@ -2105,7 +2180,7 @@ function setFly(on) {
   if ($('#admFly')) $('#admFly').classList.toggle('on', P.fly);
 }
 function teleportTo(x, y, z) {
-  P.pos.set(x, y, z); P.vx = P.vy = P.vz = P.ex = P.ez = 0; P.airPeak = y; P.hang = null; P.mantle = null; P.climbing = false; P.gliding = false;
+  P.pos.set(x, y, z); P.vx = P.vy = P.vz = P.ex = P.ez = P.kx = P.kz = 0; P.airPeak = y; P.hang = null; P.mantle = null; P.climbing = false; P.gliding = false;
   camTarget.set(x, y + 1.4, z); weigt.init = false;
 }
 function applyJail(on, by) {
@@ -2130,6 +2205,104 @@ function enforceJail(dt) {
   P.hint = '🔒 Eingesperrt – noch ' + Math.ceil(P.jail.t) + ' s';
   if (P.jail.t <= 0) applyJail(false);
 }
+const WEAPONS = [
+  null,
+  { name: 'Faust', icon: '👊', range: 2.8, h: 11, v: 6, cd: 0.35 },
+  { name: 'AK-47', icon: '🔫', range: 70, h: 4.5, v: 3.2, cd: 0.1, ranged: true, auto: true },
+];
+let tracerT = 0;
+const tracer = new THREE.Mesh(unitBox, new THREE.MeshBasicMaterial({ color: 0xffe082 }));
+tracer.visible = false; scene.add(tracer);
+function selectWeapon(i) {
+  if (!adm.on) return;
+  P.weapon = clamp(i | 0, 0, 2);
+  if (typeof refreshAdmin === 'function') refreshAdmin();
+  showToast(P.weapon ? WEAPONS[P.weapon].icon + ' ' + WEAPONS[P.weapon].name : '✋ Keine Waffe', 900);
+}
+function kickWeigt(kx, ky, kz) {
+  weigt.kv.x = kx; weigt.kv.y = ky; weigt.kv.z = kz; weigt.kickT = 1.5;
+  weigtKey('kicked', {}, { force: true });
+}
+function pointSolid(x, y, z) {
+  const a = buckets.get(Math.floor(y / BUCKET));
+  if (a) for (const b of a) if (!b.gone && x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ && y > b.minY && y < b.maxY) return true;
+  return false;
+}
+// liefert die Strecke bis zum ersten Hindernis oder -1, wenn der Weg frei ist
+function rayClear(ox, oy, oz, tx, ty, tz) {
+  const dx = tx - ox, dy = ty - oy, dz = tz - oz, d = Math.hypot(dx, dy, dz), n = Math.min(180, Math.ceil(d / 0.5));
+  for (let i = 1; i <= n; i++) { const t = i / n; if (pointSolid(ox + dx * t, oy + dy * t, oz + dz * t)) return t * d; }
+  return -1;
+}
+let shotT = -1, shotAc = null;
+function shotSound() {
+  if (worldTime - shotT < 0.05) return;
+  shotT = worldTime;
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    const ac = shotAc || (shotAc = new AC());
+    if (ac.state === 'suspended') ac.resume();
+    const t = ac.currentTime, len = Math.floor(ac.sampleRate * 0.08);
+    const buf = ac.createBuffer(1, len, ac.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
+    const src = ac.createBufferSource(); src.buffer = buf;
+    const g = ac.createGain(); g.gain.value = 0.22;
+    const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 2400;
+    src.connect(f); f.connect(g); g.connect(ac.destination); src.start(t);
+  } catch (_) {}
+}
+function doAttack() {
+  const W = WEAPONS[P.weapon];
+  P.atkCd = W.cd; P.atkT = W.ranged ? 0.09 : 0.28;
+  const ax = -Math.sin(yaw), az = -Math.cos(yaw);
+  P.facing = Math.atan2(ax, az);
+  const ox = P.pos.x, oy = P.pos.y + 1.3, oz = P.pos.z;
+  let best = null, bd = 1e9;
+  const consider = (id, x, y, z) => {
+    const dx = x - ox, dy = y - oy, dz = z - oz, hd = Math.hypot(dx, dz), d = Math.hypot(hd, dy);
+    if (d > W.range || hd < 0.01) return;
+    if ((dx * ax + dz * az) / hd < (W.ranged ? 0.97 : 0.2)) return;
+    if (Math.abs(dy) > (W.ranged ? 2 + d * 0.12 : 2.2)) return;
+    if (d < bd) { bd = d; best = { id, hd, dx, dz, x, y, z }; }
+  };
+  if (mp.active) for (const [id, r] of mp.remotes) if (r.seen) consider(id, r.pos.x, r.pos.y + 0.9, r.pos.z);
+  let weigtHit = false;
+  if (!best) { const wp = weigt.g.position; consider('__weigt', wp.x, wp.y + 0.8, wp.z); weigtHit = !!best; }
+  let ex = ox + ax * W.range, ey = oy, ez = oz + az * W.range;
+  if (W.ranged) {
+    if (best) {
+      const hit = rayClear(ox, oy, oz, best.x, best.y, best.z);
+      if (hit >= 0) { best = null; weigtHit = false; } else { ex = best.x; ey = best.y; ez = best.z; }
+    }
+    if (!best) {
+      const hit = rayClear(ox, oy, oz, ex, ey, ez);
+      if (hit >= 0) { ex = ox + ax * hit; ez = oz + az * hit; }
+    }
+    const len = Math.hypot(ex - ox, ey - oy, ez - oz);
+    tracer.position.set((ox + ex) / 2, (oy + ey) / 2, (oz + ez) / 2);
+    tracer.scale.set(0.05, 0.05, Math.max(0.1, len));
+    tracer.lookAt(ex, ey, ez);
+    tracer.visible = true; tracerT = 0.06;
+    shotSound();
+  }
+  if (!best) return;
+  const kx = best.dx / best.hd * W.h, kz = best.dz / best.hd * W.h;
+  if (weigtHit) { if (!W.ranged || Math.random() < 0.15) kickWeigt(kx * 2, W.v * 2, kz * 2); }
+  else adminCmd({ cmd: 'knock', pid: best.id, vx: kx, vy: W.v, vz: kz, add: W.ranged ? 1 : 0 });
+}
+function applyKnock(vx, vy, vz, by, add) {
+  if (P.jail || P.fly) return;
+  P.hang = null; P.mantle = null; P.climbing = false; P.gliding = false; P.dashTimer = 0; P.wallCd = 0.4;
+  if (add) { // Dauerfeuer: Rückstoß addiert sich bis zu einer Grenze
+    let nx = P.kx + vx, nz = P.kz + vz; const m = Math.hypot(nx, nz), cap = 16;
+    if (m > cap) { nx *= cap / m; nz *= cap / m; }
+    P.kx = nx; P.kz = nz; P.vy = Math.max(P.vy, vy);
+  } else { P.kx = vx; P.kz = vz; P.vy = vy; P.vx = P.vz = 0; }
+  P.onGround = false; P.groundBox = null; P.coyote = 0;
+  if (worldTime - (applyKnock.t || -9) > 1.2) { applyKnock.t = worldTime; showToast((add ? '🔫 ' : '👊 ') + (by || 'Jemand') + (add ? ' schießt auf dich!' : ' hat dich weggeschubst!'), 1500); }
+  weigtKey('knocked', { by: by || 'Jemand' });
+}
 // Befehl ausführen (Host entscheidet; Clients schicken ihn an den Host)
 function adminCmd(c) {
   if (!adm.on) return;
@@ -2143,6 +2316,13 @@ function hostAdmin(c, by) {
     const on = c.cmd === 'jail', pid = String(c.pid || '');
     if (mp.active) broadcast({ t: 'jail', pid, on, by });
     if (!mp.active || pid === mp.myId) applyJail(on, by);
+  } else if (c.cmd === 'knock') {
+    const pid = String(c.pid || ''), vx = +c.vx, vy = +c.vy, vz = +c.vz;
+    if (!mp.active || !finite(vx, vy, vz)) return;
+    const m = Math.hypot(vx, vz), q = m > 45 ? 45 / m : 1, kx = vx * q, kz = vz * q, ky = clamp(vy, -5, 40);
+    const add = c.add ? 1 : 0;
+    broadcast({ t: 'kb', pid, vx: kx, vy: ky, vz: kz, by, add });
+    if (pid === mp.myId) applyKnock(kx, ky, kz, by, add);
   } else if (c.cmd === 'bring') {
     const pid = String(c.pid || '');
     if (finite(c.x, c.y, c.z) && mp.active) { broadcast({ t: 'tp', pid, x: c.x, y: c.y, z: c.z }); if (pid === mp.myId) teleportTo(c.x, c.y, c.z); }
@@ -2157,19 +2337,27 @@ function refreshAdmin() {
   $('#admGod').classList.toggle('on', adm.god);
   $('#admSpeed').classList.toggle('on', adm.speed);
   $('#admJump').classList.toggle('on', adm.jump);
+  document.querySelectorAll('#adminPanel [data-w]').forEach((b) => b.classList.toggle('on', +b.dataset.w === P.weapon));
+  const info = $('#admInfo');
+  const others = mp.active ? mp.order.filter((id) => id !== mp.myId && mp.remotes.has(id)).length : 0;
+  if (!mp.active) info.textContent = '⚠ Du spielst allein – nur du selbst kannst eingesperrt werden. Für Freunde: Menü → „Mit Freunden spielen“ → Raum erstellen bzw. mit dem Code beitreten.';
+  else if (!mp.host && mp.hostVer !== VERSION) info.textContent = '⚠ Der Host hat eine ältere Version des Spiels – Befehle kommen dort nicht an. Alle sollen die neueste Datei laden (Seite mit Strg+F5 neu laden).';
+  else info.textContent = 'Raum ' + mp.code + ' · ' + (others + 1) + ' Spieler' + (others === 0 ? ' – noch niemand sonst da.' : '.');
+  $('#admJailAll').classList.toggle('hidden', !mp.active || others === 0);
   const box = $('#admPlayers'); box.textContent = '';
   const ids = mp.active ? mp.order.slice() : ['__me'];
   for (const id of ids) {
     const me = id === mp.myId || id === '__me', r = mp.remotes.get(id);
     if (!me && !r) continue;
     const row = document.createElement('div'); row.className = 'arow';
-    const nm = document.createElement('span'); nm.textContent = (me ? skin.name + ' (du)' : r.skin.name);
+    const nm = document.createElement('span'); nm.textContent = (me ? skin.name + ' (du)' : r.skin.name) + (mp.host && !me && r.ver !== VERSION ? ' ⚠ alte Version' : '');
     const btns = document.createElement('span');
     const mk = (label, cls, fn) => { const b = document.createElement('button'); b.textContent = label; if (cls) b.className = cls; b.onclick = fn; btns.appendChild(b); btns.appendChild(document.createTextNode(' ')); };
     const pid = me ? (mp.active ? mp.myId : '__me') : id;
-    mk('🔒 einsperren', 'red', () => adminCmd({ cmd: 'jail', pid }));
-    mk('🔓 frei', '', () => adminCmd({ cmd: 'free', pid }));
-    if (!me) mk('📍 zu mir', '', () => adminCmd({ cmd: 'bring', pid, x: P.pos.x + 1.5, y: P.pos.y, z: P.pos.z }));
+    const nameOf = me ? 'dich' : r.skin.name;
+    mk('🔒 einsperren', 'red', () => { adminCmd({ cmd: 'jail', pid }); admMsg('🔒 ' + nameOf + ' wird eingesperrt …'); });
+    mk('🔓 frei', '', () => { adminCmd({ cmd: 'free', pid }); admMsg('🔓 ' + nameOf + ' wird freigelassen …'); });
+    if (!me) mk('📍 zu mir', '', () => { adminCmd({ cmd: 'bring', pid, x: P.pos.x + 1.5, y: P.pos.y, z: P.pos.z }); admMsg('📍 ' + nameOf + ' wird zu dir geholt …'); });
     row.append(nm, btns); box.appendChild(row);
   }
 }
@@ -2184,12 +2372,18 @@ function closeAdmin() {
   $('#adminPanel').classList.add('hidden'); $('#menu').classList.remove('hidden');
 }
 $('#adminBtn').onclick = openAdmin;
+document.querySelectorAll('#adminPanel [data-w]').forEach((b) => { b.onclick = () => selectWeapon(+b.dataset.w); });
+$('#hWeapon').onclick = () => selectWeapon((P.weapon + 1) % 3);
 $('#admBack').onclick = closeAdmin;
 $('#admUnlock').onclick = () => {
   if (adminUnlock($('#admPw').value)) { $('#admPw').value = ''; admMsg(''); refreshAdmin(); }
   else admMsg('Falsches Passwort.');
 };
 $('#admPw').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#admUnlock').onclick(); });
+$('#admJailAll').onclick = () => {
+  for (const id of mp.order) if (id !== mp.myId && mp.remotes.has(id)) adminCmd({ cmd: 'jail', pid: id });
+  admMsg('🔒 Alle anderen werden eingesperrt …');
+};
 $('#admLockBtn').onclick = () => { adminLock(); refreshAdmin(); };
 $('#admFly').onclick = () => { setFly(!P.fly); if (P.fly) showToast('🕊️ Fliegen an – Leertaste hoch, C runter'); refreshAdmin(); };
 $('#admGod').onclick = () => { adm.god = !adm.god; refreshAdmin(); };
@@ -2220,7 +2414,8 @@ const randCode = (n = 5) => Array.from({ length: n }, () => CODE_CHARS[Math.floo
 const r2 = (v) => Math.round(v * 100) / 100;
 const finite = (...v) => v.every((x) => typeof x === 'number' && isFinite(x));
 
-function setMpStatus(msg, err = false) { const s = $('#mpStatus'); s.textContent = msg; s.className = err ? 'err' : 'tag'; }
+function setMpStatus(msg, err = false) {
+  mp.status = msg; mp.statusErr = err; const s = $('#mpStatus'); s.textContent = msg; s.className = err ? 'err' : 'tag'; }
 function broadcast(msg, exceptPid) {
   for (const [pid, c] of mp.conns) if (pid !== exceptPid && c.open) { try { c.send(msg); } catch (_) {} }
 }
@@ -2245,7 +2440,7 @@ function removeRemote(pid) {
 function applyRemoteState(pid, d) {
   const r = mp.remotes.get(pid);
   if (!r || !finite(d.x, d.y, d.z, d.f)) return;
-  r.target.set(d.x, d.y, d.z); r.tFacing = d.f; r.fl = d.fl | 0; r.mh = d.mh | 0;
+  r.target.set(d.x, d.y, d.z); r.tFacing = d.f; r.fl = d.fl | 0; r.mh = d.mh | 0; r.wp = clamp(d.wp | 0, 0, 3);
   if (!r.seen) { r.pos.copy(r.target); r.facing = r.tFacing; r.seen = true; }
 }
 function playersInfo() {
@@ -2259,7 +2454,8 @@ function enterMP() {
   mp.active = true;
   mp.soloSave = save;
   save = freshSave();
-  save.cp = Math.min(mp.teamCp | 0, checkpoints.length - 1); // Neue Spieler starten beim Team-Checkpoint
+  save.cp = Math.min(Math.max(mp.teamCp | 0, mp.keepCp | 0), checkpoints.length - 1); // Neue Spieler starten beim Team-Checkpoint
+  mp.teamCp = Math.max(mp.teamCp | 0, save.cp); mp.keepCp = 0; mp.busy = false;
   applySaveToWorld();
   respawn();
   updateVisibility(P.pos.y);
@@ -2271,7 +2467,7 @@ function mpLeave(msg, isErr = false) {
   try { for (const c of mp.conns.values()) c.close(); if (mp.hostConn) mp.hostConn.close(); if (peer) peer.destroy(); } catch (_) {}
   for (const r of mp.remotes.values()) r.rig.dispose();
   mp.remotes.clear(); mp.conns.clear(); mp.hostConn = null;
-  Object.assign(mp, { active: false, host: false, order: [], teamCp: 0, code: '', myId: '', hostId: '' });
+  Object.assign(mp, { active: false, host: false, order: [], teamCp: 0, code: '', myId: '', hostId: '', public: false, busy: false });
   if (P.jail) P.jail = null;
   if (was && mp.soloSave) {
     save = mp.soloSave; mp.soloSave = null;
@@ -2281,22 +2477,41 @@ function mpLeave(msg, isErr = false) {
   refreshMpPanel(); refreshMenu();
   if (state === 'play') openMenu();
 }
-function mpFail(msg) { mpLeave(msg, true); showMpPanel(); }
-
-function mpCreate() {
+function mpFail(msg) { const sil = mp.silent; mpLeave(msg, true); if (!sil) showMpPanel(); }
+const PUBLIC_CODE = 'ALLE5'; // alle, die "Gemeinsame Runde" wählen, landen in diesem Raum
+function mpQuick(silent = false) {
   if (typeof Peer === 'undefined') return setMpStatus('Mehrspieler-Bibliothek konnte nicht geladen werden (Internet?).', true);
   if (mp.peer) mpLeave();
-  setMpStatus('Raum wird erstellt …');
+  if (!mp.active) mp.keepCp = Math.max(mp.keepCp | 0, save.cp | 0);
+  mp.auto = true; mp.silent = !!silent; mp.quickN = 0; mp.busy = true;
+  mp.resume = state === 'play';
+  mpJoin(PUBLIC_CODE, true);
+}
+function hostLost(msg) {
+  if (mp.public && mp.auto) { // Host weg -> neue gemeinsame Runde suchen (einer wird neuer Host)
+    mp.keepCp = curCp(); mp.resume = state === 'play';
+    mpLeave('Der Host ist weg – suche die Runde neu …', true);
+    mp.busy = true; refreshMenu();
+    setTimeout(() => { if (!mp.active && !mp.peer) { mp.silent = true; mp.quickN = 0; mpJoin(PUBLIC_CODE, true); } }, 500 + Math.random() * 1800);
+  } else mpFail(msg || 'Die Verbindung zum Host wurde beendet.');
+}
+
+function mpCreate(fixedCode = null, opts = null) {
+  if (typeof Peer === 'undefined') return setMpStatus('Mehrspieler-Bibliothek konnte nicht geladen werden (Internet?).', true);
+  if (mp.peer) mpLeave();
+  if (!fixedCode) { mp.silent = false; mp.auto = false; }
+  setMpStatus(fixedCode ? 'Gemeinsame Runde wird gestartet …' : 'Raum wird erstellt …');
   const tryOpen = (attempt) => {
-    const code = randCode();
+    const code = fixedCode || randCode();
     const peer = new Peer('skyclimb-' + code, { debug: 0 });
     mp.peer = peer;
     peer.on('open', (id) => {
       if (mp.peer !== peer) return;
-      Object.assign(mp, { host: true, myId: id, hostId: id, code, order: [id], chain: $('#mpChainNew').checked, max: +$('#mpMaxNew').value || 4, teamCp: 0 });
+      Object.assign(mp, { host: true, myId: id, hostId: id, code, order: [id], chain: opts ? opts.chain : $('#mpChainNew').checked, max: opts ? opts.max : (+$('#mpMaxNew').value || 4), teamCp: 0, public: !!(opts && opts.public) });
       enterMP();
-      setMpStatus('Raum bereit! Schick den Code oder den Link an deine Freunde.');
+      setMpStatus(opts && opts.public ? 'Gemeinsame Runde läuft – du bist der Gastgeber, andere kommen automatisch dazu.' : 'Raum bereit! Schick den Code oder den Link an deine Freunde.');
       refreshMpPanel(); refreshMenu();
+      if (mp.resume) { mp.resume = false; startGame(); }
     });
     peer.on('connection', (conn) => {
       conn.on('data', (d) => hostRecv(conn, d));
@@ -2305,7 +2520,11 @@ function mpCreate() {
     });
     peer.on('error', (e) => {
       if (mp.peer !== peer) return;
-      if (e.type === 'unavailable-id' && attempt < 5) { mp.peer = null; try { peer.destroy(); } catch (_) {} tryOpen(attempt + 1); }
+      if (e.type === 'unavailable-id' && fixedCode) { // jemand anderes war schneller -> dort beitreten
+        mp.peer = null; try { peer.destroy(); } catch (_) {}
+        if (mp.quickN++ < 6) setTimeout(() => mpJoin(fixedCode, true), 300 + Math.random() * 700);
+        else mpFail('Gemeinsame Runde nicht erreichbar.');
+      } else if (e.type === 'unavailable-id' && attempt < 5) { mp.peer = null; try { peer.destroy(); } catch (_) {} tryOpen(attempt + 1); }
       else mpFail('Raum konnte nicht erstellt werden (' + e.type + ').');
     });
     peer.on('disconnected', () => { if (mp.peer === peer && !mp.active) mpFail('Keine Verbindung zum Vermittlungsserver.'); });
@@ -2313,12 +2532,13 @@ function mpCreate() {
   tryOpen(0);
 }
 
-function mpJoin(codeRaw) {
+function mpJoin(codeRaw, quick = false) {
   if (typeof Peer === 'undefined') return setMpStatus('Mehrspieler-Bibliothek konnte nicht geladen werden (Internet?).', true);
   const code = String(codeRaw || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
   if (code.length < 5) return setMpStatus('Bitte den 5-stelligen Code eingeben.', true);
   if (mp.peer) mpLeave();
-  setMpStatus('Verbinde mit Raum ' + code + ' …');
+  if (!quick) { mp.silent = false; mp.auto = false; }
+  setMpStatus(quick ? 'Suche die gemeinsame Runde …' : 'Verbinde mit Raum ' + code + ' …');
   const peer = new Peer('skyclimb-c-' + randCode(8), { debug: 0 });
   mp.peer = peer;
   const timeout = setTimeout(() => { if (mp.peer === peer && !mp.active) mpFail('Keine Verbindung möglich (Raum nicht gefunden oder Netzwerk blockiert).'); }, 15000);
@@ -2327,14 +2547,19 @@ function mpJoin(codeRaw) {
     mp.myId = id; mp.code = code;
     const conn = peer.connect('skyclimb-' + code, { reliable: true, serialization: 'json' });
     mp.hostConn = conn;
-    conn.on('open', () => conn.send({ t: 'hi', skin }));
+    conn.on('open', () => conn.send({ t: 'hi', skin, v: VERSION }));
     conn.on('data', clientRecv);
-    conn.on('close', () => { if (mp.peer === peer) { clearTimeout(timeout); mpFail('Die Verbindung zum Host wurde beendet.'); } });
-    conn.on('error', () => { if (mp.peer === peer) mpFail('Verbindungsfehler.'); });
+    conn.on('close', () => { if (mp.peer === peer) { clearTimeout(timeout); hostLost(); } });
+    conn.on('error', () => { if (mp.peer === peer) hostLost('Verbindungsfehler.'); });
   });
   peer.on('error', (e) => {
     if (mp.peer !== peer) return;
     clearTimeout(timeout);
+    if (quick && e.type === 'peer-unavailable') { // noch keine Runde da -> selbst Gastgeber werden
+      mp.peer = null; try { peer.destroy(); } catch (_) {}
+      mpCreate(PUBLIC_CODE, { chain: false, max: 8, public: true });
+      return;
+    }
     mpFail(e.type === 'peer-unavailable' ? 'Raum "' + code + '" nicht gefunden.' : 'Verbindungsfehler (' + e.type + ').');
   });
 }
@@ -2347,8 +2572,9 @@ function hostRecv(conn, d) {
     const sk = sanitizeSkin(d.skin);
     mp.conns.set(pid, conn);
     addRemote(pid, sk);
+    { const rr = mp.remotes.get(pid); if (rr) rr.ver = String(d.v || ''); }
     mp.order.push(pid);
-    conn.send({ t: 'welcome', host: mp.myId, chain: mp.chain, max: mp.max, order: mp.order, teamCp: mp.teamCp, w: worldTime, players: playersInfo() });
+    conn.send({ t: 'welcome', v: VERSION, pub: mp.public, host: mp.myId, chain: mp.chain, max: mp.max, order: mp.order, teamCp: mp.teamCp, w: worldTime, players: playersInfo() });
     broadcast({ t: 'join', pid, skin: sk }, pid);
     broadcast({ t: 'order', order: mp.order });
     updateRoomUI();
@@ -2356,8 +2582,10 @@ function hostRecv(conn, d) {
     return;
   } else if (d.t === 'st') {
     applyRemoteState(pid, d);
-    broadcast({ t: 'st', p: pid, x: d.x, y: d.y, z: d.z, f: d.f, fl: d.fl, cp: d.cp, mh: d.mh }, pid);
+    broadcast({ t: 'st', p: pid, x: d.x, y: d.y, z: d.z, f: d.f, fl: d.fl, cp: d.cp, mh: d.mh, wp: d.wp }, pid);
     if (finite(d.cp) && d.cp > mp.teamCp && d.cp < checkpoints.length) { mp.teamCp = d.cp | 0; broadcast({ t: 'tc', cp: mp.teamCp }); }
+  } else if (d.t === 'cr') {
+    if (Number.isInteger(d.i) && d.i >= 0 && d.i < crumbles.length) { crumbleStart(crumbles[d.i], false); broadcast({ t: 'cr', i: d.i }, pid); }
   } else if (d.t === 'adm') {
     if (d.k === ADMIN_HASH && d.c && typeof d.c === 'object') hostAdmin(d.c, String(d.by || '').slice(0, 16));
   } else if (d.t === 'skin') {
@@ -2378,14 +2606,15 @@ function clientRecv(d) {
   if (!d || typeof d !== 'object') return;
   switch (d.t) {
     case 'welcome':
-      mp.host = false; mp.hostId = String(d.host); mp.chain = !!d.chain; mp.max = d.max | 0 || 4;
+      mp.host = false; mp.public = !!d.pub; mp.hostVer = String(d.v || ''); mp.hostId = String(d.host); mp.chain = !!d.chain; mp.max = d.max | 0 || 4;
       mp.order = Array.isArray(d.order) ? d.order.map(String) : [mp.myId];
       mp.teamCp = d.teamCp | 0;
       enterMP();
       if (finite(d.w)) worldTime = d.w;
       for (const [pid, sk] of Object.entries(d.players || {})) if (pid !== mp.myId) addRemote(pid, sk);
-      setMpStatus('Verbunden! Viel Spaß beim Klettern.');
+      setMpStatus(mp.public ? 'Du bist in der gemeinsamen Runde!' : 'Verbunden! Viel Spaß beim Klettern.');
       refreshMpPanel(); refreshMenu();
+      if (mp.resume) { mp.resume = false; startGame(); }
       break;
     case 'join': addRemote(String(d.pid), d.skin); break;
     case 'order': mp.order = Array.isArray(d.order) ? d.order.map(String) : mp.order; updateRoomUI(); break;
@@ -2396,6 +2625,8 @@ function clientRecv(d) {
     case 'tc': if (finite(d.cp) && d.cp > mp.teamCp) mp.teamCp = d.cp | 0; break;
     case 'tm': if (finite(d.w)) worldTime += (d.w + 0.04 - worldTime) * 0.5; break;
     case 'jail': if (String(d.pid) === mp.myId) applyJail(!!d.on, String(d.by || '').slice(0, 16)); break;
+    case 'kb': if (String(d.pid) === mp.myId && finite(d.vx, d.vy, d.vz)) applyKnock(d.vx, d.vy, d.vz, String(d.by || '').slice(0, 16), d.add); break;
+    case 'cr': if (Number.isInteger(d.i) && d.i >= 0 && d.i < crumbles.length) crumbleStart(crumbles[d.i], false); break;
     case 'tp': if (String(d.pid) === mp.myId && finite(d.x, d.y, d.z)) teleportTo(d.x, d.y, d.z); break;
     case 'full': mpFail('Der Raum ist voll (max. ' + mp.max + ' Spieler).'); break;
   }
@@ -2443,10 +2674,10 @@ function mpTick(dt) {
   mp.sendT -= dt;
   if (mp.sendT <= 0) {
     mp.sendT = 1 / 14;
-    const msg = { t: 'st', x: r2(P.pos.x), y: r2(P.pos.y), z: r2(P.pos.z), f: r2(P.facing), fl: localFlags(), cp: save.cp, mh: Math.floor(save.maxH) };
+    const msg = { t: 'st', x: r2(P.pos.x), y: r2(P.pos.y), z: r2(P.pos.z), f: r2(P.facing), fl: localFlags(), cp: save.cp, mh: Math.floor(save.maxH), wp: adm.on ? P.weapon : 0 };
     if (mp.host) broadcast({ ...msg, p: mp.myId }); else sendHost(msg);
   }
-  if (mp.host) { mp.timeT -= dt; if (mp.timeT <= 0) { mp.timeT = 1; broadcast({ t: 'tm', w: worldTime }); } }
+  if (mp.host) { mp.timeT -= dt; if (mp.timeT <= 0) { mp.timeT = 0.5; broadcast({ t: 'tm', w: worldTime }); } }
   const k = 1 - Math.exp(-14 * dt);
   for (const r of mp.remotes.values()) {
     const px = r.pos.x, pz = r.pos.z;
@@ -2455,7 +2686,8 @@ function mpTick(dt) {
     r.facing = lerpAngle(r.facing, r.tFacing, k);
     r.rig.group.visible = r.seen;
     r.rig.group.position.copy(r.pos); r.rig.group.rotation.y = r.facing;
-    r.rig.animate(dt, flagsToState(r.fl, r.speed));
+    r.rig.setWeapon(r.wp | 0);
+    r.rig.animate(dt, flagsToState(r.fl, r.speed, r.wp));
   }
   updateChain();
 }
@@ -2492,6 +2724,10 @@ function updateHUD(dt) {
   $('#barFill').style.height = clamp(save.maxH / GOAL_HEIGHT, 0, 1) * 100 + '%';
   $('#barMark').style.bottom = clamp(P.pos.y / GOAL_HEIGHT, 0, 1) * 100 + '%';
   $('#hint').style.display = state === 'play' && !isTouch && document.pointerLockElement !== cv ? 'block' : 'none';
+  const wpill = $('#hWeapon');
+  wpill.style.display = adm.on ? '' : 'none';
+  if (adm.on) wpill.textContent = (P.weapon ? WEAPONS[P.weapon].icon + ' ' + WEAPONS[P.weapon].name : '✋ keine Waffe') + ' [1-2]';
+  $('#atkBtn').style.display = adm.on && P.weapon ? 'flex' : 'none';
   const act = $('#act');
   act.textContent = state === 'play' ? P.hint : '';
   act.style.opacity = state === 'play' && P.hint ? 1 : 0;
@@ -2512,12 +2748,13 @@ function refreshMenu() {
   const hasProgress = save.cp > 0 || save.maxH > 3;
   $('#playBtn').textContent = paused ? '▶ Weiter' : hasProgress ? '▶ Weiterspielen' : '▶ Starten';
   const cpH = Math.floor(checkpoints[Math.min(save.cp, checkpoints.length - 1)].maxY);
-  $('#progressInfo').innerHTML = mp.active
-    ? `👥 Mehrspieler · Raum <b>${mp.code}</b> · ${mp.order.length}/${mp.max} Spieler${mp.chain ? ' · ⛓️ Kette an' : ''}<br>🚩 Checkpoint ${save.cp} (${fmtM(cpH)}) · 🏔️ ${fmtM(save.maxH)}`
+  $('#progressInfo').innerHTML = (!mp.active && mp.busy ? '⏳ ' + (mp.status || 'Verbinde …') + '<br>' : (!mp.active && mp.statusErr && mp.auto !== false ? '⚠ ' + mp.status + ' – neuer Versuch läuft automatisch.<br>' : '')) + (mp.active
+    ? `${mp.public ? '🌍 Gemeinsame Runde' : '👥 Raum <b>' + mp.code + '</b>'} · ${mp.order.length}/${mp.max} Spieler${mp.chain ? ' · ⛓️ Kette an' : ''}<br>🚩 Checkpoint ${save.cp} (${fmtM(cpH)}) · 🏔️ ${fmtM(save.maxH)}`
     : hasProgress
       ? `🚩 Checkpoint ${save.cp} (${fmtM(cpH)})<br>🏔️ Rekord: ${fmtM(save.maxH)} · 🥚 ${save.eggs.length}/${EGGS.length} · 💀 ${save.falls}`
-      : `${checkpoints.length - 1} Checkpoints (alle ${CP_EVERY} m) · ${EGGS.length} versteckte Geheimnisse<br>5 Zonen: Stadt → Bäume → Wolken → Inseln → Weltraum`;
-  $('#mpBtn').textContent = mp.active ? '👥 Raum ' + mp.code : '👥 Mit Freunden spielen';
+      : `${checkpoints.length - 1} Checkpoints (alle ${CP_EVERY} m) · ${EGGS.length} versteckte Geheimnisse<br>5 Zonen: Stadt → Bäume → Wolken → Inseln → Weltraum`);
+  $('#mpBtn').textContent = mp.active && !mp.public ? '👥 Raum ' + mp.code : '👥 Mit Freunden spielen';
+  $('#quickBtn').textContent = mp.active && mp.public ? '🌍 Gemeinsame Runde · ' + mp.order.length + ' Spieler' : mp.busy ? '⏳ Suche gemeinsame Runde …' : '🌍 Gemeinsame Runde';
   $('#resetBtn').style.display = mp.active ? 'none' : 'block';
   $('#voiceBtn').textContent = weigtState.voice ? '🔊 Herr Weigt spricht: AN' : '🔇 Herr Weigt spricht: AUS';
 }
@@ -2628,11 +2865,14 @@ $('#voiceBtn').onclick = () => {
 };
 $('#mpBtn').onclick = showMpPanel;
 $('#mpBack').onclick = () => { $('#mpPanel').classList.add('hidden'); $('#menu').classList.remove('hidden'); };
-$('#mpCreate').onclick = mpCreate;
+$('#mpCreate').onclick = () => mpCreate();
+$('#mpQuick').onclick = () => mpQuick(false);
+$('#quickBtn').onclick = () => { if (mp.active && mp.public) showMpPanel(); else if (!mp.busy) mpQuick(false); };
+const autoPref = true; // alle kommen automatisch in dieselbe öffentliche Runde
 $('#mpJoin').onclick = () => mpJoin($('#mpCode').value);
 $('#mpCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') mpJoin($('#mpCode').value); });
 $('#mpPlay').onclick = startGame;
-$('#mpLeave').onclick = () => mpLeave('Du hast den Raum verlassen.');
+$('#mpLeave').onclick = () => { mp.auto = false; mpLeave('Du hast den Raum verlassen.'); };
 $('#mpChain').onchange = (e) => {
   if (!mp.host) { e.target.checked = mp.chain; return; }
   mp.chain = e.target.checked;
@@ -2757,7 +2997,7 @@ function loop() {
   updateMovers();
   updateCrumbles(dt);
   if (state === 'play') update(dt);
-  else { input.jumpPressed = false; input.dashPressed = false; if (state === 'menu') yaw += dt * 0.15; }
+  else { input.jumpPressed = false; input.dashPressed = false; input.attackPressed = false; input.attackHeld = false; if (state === 'menu') yaw += dt * 0.15; }
   mpTick(dt);
 
   visTimer -= dt;
@@ -2786,7 +3026,10 @@ loop();
 {
   const room = new URLSearchParams(location.search).get('room');
   if (room) { $('#mpCode').value = room.toUpperCase().slice(0, 5); showMpPanel(); mpJoin(room); }
+  else if (autoPref) setTimeout(() => mpQuick(true), 500);
 }
+// Klappt es nicht sofort, wird automatisch weiter versucht
+setInterval(() => { if (!mp.active && !mp.peer && !mp.busy && mp.auto !== false) mpQuick(true); }, 7000);
 </script>
 </body>
 </html>
